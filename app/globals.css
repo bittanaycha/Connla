@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@source not inline("container");
 
 @custom-variant dark (&:is(.dark *));
 
@@ -91,10 +92,16 @@
 	   appearance settings vars. */
 	--lh-ink-strong: var(--foreground);
 	--lh-ink-italic: var(--foreground);
+	--lh-ink-code: var(--foreground);
+	--lh-accent: var(--primary);
+	--lh-line-strong: var(--border);
+	--lh-error: var(--destructive);
+	--lh-success: var(--ramp-green-500);
+	--lh-warning: var(--ramp-amber-500);
 	/* THE READING SIZE: the ladder's 16px rung, opened to Mimir's 16.5 —
 	   a serif sets smaller than a sans at the same size. */
-	--lh-prose-size: 16.5px;
-	--lh-prose-leading: 1.55;
+	--lh-prose-size: 19px;
+	--lh-prose-leading: 1.62;
 	/* Markdown heading weight (appearance settings; the serif's bold). */
 	--lh-heading-weight: 700;
 }
@@ -146,8 +153,14 @@
 	--ramp-amber-500: #dcb273;
 	--lh-ink-strong: var(--foreground);
 	--lh-ink-italic: var(--foreground);
-	--lh-prose-size: 16.5px;
-	--lh-prose-leading: 1.55;
+	--lh-ink-code: var(--foreground);
+	--lh-accent: var(--primary);
+	--lh-line-strong: var(--border);
+	--lh-error: var(--destructive);
+	--lh-success: var(--ramp-green-500);
+	--lh-warning: var(--ramp-amber-500);
+	--lh-prose-size: 19px;
+	--lh-prose-leading: 1.62;
 	--lh-heading-weight: 700;
 }
 
@@ -160,6 +173,22 @@
 	font-display: swap;
 }
 
+/* Enchant (titles) and Nothing 5x7 (labels + reading) are the owner's
+   installed faces. local() resolves the installed family in the desktop
+   shell without redistributing either file; a machine without them falls
+   back to the serif and the bundled mono. */
+@font-face {
+	font-family: "lh-nothing";
+	src: local("Nothing Font (5x7)"), local("NothingFont5x7"), local("Nothing Font");
+	font-display: swap;
+}
+
+@font-face {
+	font-family: "lh-enchant";
+	src: local("Enchant");
+	font-display: swap;
+}
+
 @theme inline {
 	/* Type: a serif for what is read, a monospace for furniture (Mimir's
 	   division of labour). JetBrains Mono is self-hosted through next/font in
@@ -168,14 +197,18 @@
 	   keeps its voice on a machine without Iowan. The Tailwind defaults are
 	   aliased so streamdown's chrome (code blocks, mermaid, demo cards) uses
 	   the same two faces rather than falling back to a third. */
-	--font-ui: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
-	--font-prose: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, "Times New Roman", serif;
-	--font-mono: var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+	--font-ui: "lh-nothing", var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
+	--font-prose: "lh-nothing", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, "Times New Roman", serif;
+	--font-mono: "lh-nothing", var(--font-jetbrains), ui-monospace, SFMono-Regular, monospace;
 	/* Geist Mono is the code voice: the splash wordmark and its caret. It is
 	   loaded by the geist package, so it ships with the app rather than with
 	   the network. */
 	--font-code: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
 	--font-sans: var(--font-prose);
+	--color-line-strong: var(--lh-line-strong);
+	--color-error: var(--lh-error);
+	--color-success: var(--lh-success);
+	--color-warning: var(--lh-warning);
 	/* The modular type ladder — each size carries its own line-height.
 	   Component sizes must pull from this ladder. Reading prose = the
 	   16.5px rung via --lh-prose-size. */
@@ -184,9 +217,9 @@
 	   appearance "session names in serif" toggle write a runtime
 	   --font-title no consumer ever read. Non-inline emits
 	   :root { --font-title: … } and the utility reads var(--font-title). */
-	--text-xs: 11px;
+	--text-xs: 12px;
 	--text-xs--line-height: 1.4;
-	--text-sm: 12.5px;
+	--text-sm: 13.5px;
 	--text-sm--line-height: 1.4;
 	--text-base: 14px;
 	--text-base--line-height: 1.45;
@@ -270,8 +303,20 @@ body::after {
 	pointer-events: none;
 	opacity: 0.5;
 	mix-blend-mode: multiply;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.055'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23grain)'/%3E%3C/svg%3E");
-	background-size: 160px 160px;
+	background-image:
+		radial-gradient(circle at center, rgb(37 35 29 / 0.5) 0.45px, transparent 0.62px),
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.055'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23grain)'/%3E%3C/svg%3E");
+	background-size: 3px 3px, 160px 160px;
+}
+
+/* Figure dither: lesson rasters print as ink on the paper's dot screen.
+   The screen itself is body::after above every surface, so one texture
+   sits on the paper and the photographs alike. Diagrams, maps, and
+   mermaid are vector and stay crisp; the fullscreen viewer skips
+   .lh-prose and keeps the untouched image. */
+.lh-prose :where(img),
+figure[data-testid="image-card"] img {
+	filter: grayscale(1) contrast(1.35) brightness(1.02);
 }
 
 .dark body::after {
@@ -311,7 +356,7 @@ body::after {
 }
 
 .font-title {
-	font-weight: 700;
+	font-weight: 400;
 	letter-spacing: -0.012em;
 }
 
@@ -424,10 +469,65 @@ body::after {
 	height: auto !important;
 }
 
+/* Keep glyph advances consistent between the scaled plan and its probe. */
+:is(svg[aria-label="Plan diagram"], svg[data-plan-probe]) text {
+	text-rendering: geometricPrecision;
+}
+
 /* Display math: long equations scroll instead of overflowing the column. */
 .katex-display {
 	overflow-x: auto;
 	overflow-y: hidden;
+}
+
+/* Transcript width (Appearance → Transcript width): the setting is a dock
+ * container width on <html>; at X the text column lines up with a bottom
+ * card X wide. Unset = Full. */
+.lh-transcript-column {
+	max-width: calc(var(--lh-transcript-max) + 1rem);
+}
+
+/* Inline code and inline math never wrap on the session page: a split box
+ * or formula reads badly. A span moves to the next line whole; one wider
+ * than its column scrolls sideways. */
+[data-session-surface] [data-streamdown="inline-code"],
+[data-session-surface] :not(.katex-display) > .katex {
+	display: inline-block;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	white-space: nowrap;
+	vertical-align: baseline;
+	baseline-source: first;
+}
+[data-session-surface] [data-testid="md-table"] > .overflow-x-auto {
+	overflow-y: hidden;
+}
+/* Punctuation touching a span stays on its line (components/md-nobreak.ts). */
+[data-session-surface] .lh-nobreak {
+	display: inline-block;
+	max-width: 100%;
+	overflow-x: auto;
+	overflow-y: hidden;
+	white-space: nowrap;
+	vertical-align: baseline;
+	baseline-source: first;
+}
+[data-session-surface] .lh-nobreak [data-streamdown="inline-code"],
+[data-session-surface] .lh-nobreak .katex {
+	max-width: none;
+	overflow: visible;
+}
+/* KaTeX glyphs overhang their boxes: padding keeps the clip off them. */
+[data-session-surface] :not(.katex-display) > .katex,
+[data-session-surface] .lh-nobreak:has(.katex) {
+	padding: 0.5em 0.2em;
+	margin: -0.5em -0.2em;
+	max-width: calc(100% + 0.4em);
+}
+[data-session-surface] .lh-nobreak .katex {
+	padding: 0;
+	margin: 0;
 }
 
 /* ============================================================
@@ -441,6 +541,10 @@ body::after {
    tint is the page colour pulled toward the ink, so it works on paper the way
    it worked on the old night ground, plus a hairline outline. (md-blocks
    renders its own hover copy corner.) */
+[data-streamdown="inline-code"],
+[data-streamdown="code-block"] :is(pre, code) {
+	font-variant-ligatures: var(--lh-code-ligatures, none);
+}
 /* Inline code shares only the block surface, keeping its inline geometry. */
 [data-streamdown="inline-code"],
 [data-streamdown="code-block"] {
@@ -471,8 +575,9 @@ body::after {
 	   full-width stretch with dead space. max-content sizes to the cells
 	   (width:auto would still stretch — the classic table trap). No
 	   max-width cap: a max-width would squish-wrap wide tables instead of
-	   letting the md-blocks overflow-x scroller carry them. */
-	width: max-content;
+	   letting the md-blocks overflow-x scroller carry them. fit-content
+	   also wraps a wide table's body text instead of clipping it. */
+	width: fit-content;
 	/* Tables run at the SESSION prose size (owner note, 2026-09-19: they
 	   visibly lagged the 16px chat text at streamdown's 12.5px text-sm).
 	   Unlayered CSS beats the cells' own utility-layer text-sm, and the
@@ -646,11 +751,41 @@ body::after {
 .lh-electron {
 	--lh-zoom: 1;
 }
+.lh-electron[data-lh-platform="darwin"] {
+	/* Shared with floating-panel clearance; physical, before zoom. */
+	--lh-traffic-lights-width: 92px;
+	--lh-traffic-lights-height: 60px;
+}
 .lh-electron[data-lh-platform="darwin"] .lh-lights-gutter {
-	padding-left: calc(92px / var(--lh-zoom));
+	padding-left: calc(var(--lh-traffic-lights-width) / var(--lh-zoom));
 }
 .lh-electron[data-lh-platform="darwin"] .lh-closed-toggle {
-	margin-left: calc(92px / var(--lh-zoom));
+	margin-left: calc(var(--lh-traffic-lights-width) / var(--lh-zoom));
+}
+/* Picker headers have no sidebar-reopen control: clear only the overlap. */
+.lh-electron[data-lh-platform="darwin"] .lh-native-window-clearance {
+	padding-left: calc(0.75rem + max(0px, calc(92px / var(--lh-zoom) - var(--lh-header-left, 0px))));
+}
+/* A closed graph rail starts below the floating toggle/native lights band. */
+.lh-electron[data-lh-platform="darwin"] .lh-plugin-graph-closed {
+	top: max(2.75rem, calc(44px / var(--lh-zoom)));
+}
+
+/* Plugin action lists scroll without adding visible chrome to the graph rail. */
+.lh-plugin-scroll {
+	scrollbar-width: none;
+	overscroll-behavior: contain;
+}
+.lh-plugin-scroll::-webkit-scrollbar {
+	display: none;
+}
+
+/* Overlay scroller: a thin bar draws on top instead of taking a gutter. */
+.lh-overlay-scroll {
+	scrollbar-width: none;
+}
+.lh-overlay-scroll::-webkit-scrollbar {
+	display: none;
 }
 
 /* Windows/Linux Window Controls Overlay: Chromium publishes the usable
@@ -674,7 +809,7 @@ body::after {
    session-name-serif toggle overrides this var at runtime, so the
    .font-title utility must read it through var(), not carry a baked copy. */
 @theme {
-	--font-title: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, "Times New Roman", serif;
+	--font-title: "lh-enchant", "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Charter, Georgia, "Times New Roman", serif;
 
 	/* The semantic ramps, retuned to the stock. The app says "correct" with
 	   green and "wrong" with red across a dozen query cards; stock Tailwind's
@@ -726,4 +861,11 @@ body::after {
 	background-color: var(--accent);
 	outline: 1px solid var(--border);
 	border-radius: 0.25rem;
+}
+
+/* Preview estimate: Chromium remembers the measured height once a row is
+   shown. Don't contain the newest turn or the question dock. */
+[data-older-transcript-row] {
+	content-visibility: auto;
+	contain-intrinsic-block-size: auto 800px;
 }

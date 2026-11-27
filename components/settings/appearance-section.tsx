@@ -33,6 +33,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
 	EXTRACTION_CHUNK_TOKENS_FLOOR,
+	TRANSCRIPT_WIDTH_MAX_REM,
+	TRANSCRIPT_WIDTH_MIN_REM,
+	TRANSCRIPT_WIDTH_STEP_REM,
 	resolveSettings,
 	type AppearanceSettings,
 	type GraphSettings,
@@ -41,11 +44,59 @@ import { MenuShell } from "@/components/menu-shell";
 import { Hint } from "@/components/ui/hint";
 import { useAppearance } from "./appearance.tsx";
 import { FontMenuList } from "./model-menu";
-import { CommitInput, SettingsMenuTrigger, SettingsRow, ThinSelect, Toggle } from "./controls.tsx";
+import { CommitInput, SettingsMenuTrigger, SettingsRow, ThinSelect, Toggle, type SettingsCommitResult } from "./controls.tsx";
 
 /** The factory reading family — the DEFAULT row's identity (unset =
  *  this). Exported for tests. */
-export const DEFAULT_READING_FONT = "Source Sans 3";
+const TRANSCRIPT_FULL_POSITION = TRANSCRIPT_WIDTH_MAX_REM + TRANSCRIPT_WIDTH_STEP_REM;
+
+/** The transcript width's label: px at the root's 16px rem, or Full. */
+export function transcriptWidthLabel(rem: number | null): string {
+	return rem === null ? "Full" : `${rem * 16}px`;
+}
+
+/** Slider whose last position is Full; one PUT on the native change. */
+function TranscriptWidthSlider({ value, onCommit }: { value: number | null; onCommit: (rem: number | null) => void }) {
+	const position = value ?? TRANSCRIPT_FULL_POSITION;
+	const [draft, setDraft] = useState(position);
+	const inputRef = useRef<HTMLInputElement>(null);
+	const commitRef = useRef(onCommit);
+	commitRef.current = onCommit;
+	useEffect(() => setDraft(position), [position]);
+	useEffect(() => {
+		const input = inputRef.current;
+		if (!input) return;
+		const onChange = () => {
+			const next = Number(input.value);
+			commitRef.current(next >= TRANSCRIPT_FULL_POSITION ? null : next);
+		};
+		input.addEventListener("change", onChange);
+		return () => input.removeEventListener("change", onChange);
+	}, []);
+	const draftRem = draft >= TRANSCRIPT_FULL_POSITION ? null : draft;
+	return (
+		<span className="flex items-center gap-2">
+			<input
+				ref={inputRef}
+				type="range"
+				aria-label="Transcript width"
+				aria-valuetext={transcriptWidthLabel(draftRem)}
+				data-testid="input-transcript-width"
+				min={TRANSCRIPT_WIDTH_MIN_REM}
+				max={TRANSCRIPT_FULL_POSITION}
+				step={TRANSCRIPT_WIDTH_STEP_REM}
+				value={draft}
+				onChange={(e) => setDraft(Number(e.target.value))}
+				className="h-1.5 w-40 accent-primary"
+			/>
+			<span data-testid="transcript-width-value" className="w-12 text-right text-[11px] tabular-nums text-muted-foreground">
+				{transcriptWidthLabel(draftRem)}
+			</span>
+		</span>
+	);
+}
+
+export const DEFAULT_READING_FONT = "Nothing Font (5x7)";
 
 /** The dev-browser fallback list (queryLocalFonts is absent there):
  *  the app's own knowns plus a handful of ubiquitous macOS families,
@@ -55,6 +106,7 @@ export const DEFAULT_READING_FONT = "Source Sans 3";
 export const CURATED_FALLBACK_FONTS: readonly string[] = [
 	"Arial",
 	"CMU Serif",
+	"Iowan Old Style",
 	"Courier New",
 	"Georgia",
 	"Helvetica",
@@ -78,7 +130,7 @@ function localFontsApi(): LocalFontsApi | null {
 }
 
 /** Compose the reading-font pick: null (or blank) = the factory
- *  Source Sans 3; otherwise the family verbatim (trimmed — the
+ *  Nothing 5x7 (pixel); otherwise the family verbatim (trimmed — the
  *  sanitizer trims again server-side). Pure — exported for tests. */
 export function composeFontFamily(
 	appearance: AppearanceSettings | undefined,
@@ -95,7 +147,7 @@ export function AppearanceSection({
 	/** The record's appearance delta (absent = factory). */
 	appearance: AppearanceSettings | undefined;
 	/** PUT the whole appearance section; the page re-applies on success. */
-	onSectionChange: (next: AppearanceSettings) => void;
+	onSectionChange: (next: AppearanceSettings) => SettingsCommitResult;
 }) {
 	const { appearance: resolved } = useAppearance();
 	const md = appearance?.mdRendering;
@@ -282,14 +334,18 @@ export function AppearanceSection({
 						// Empty = factory default (owner, fix wave): omit the key so the record
 						// UNSETS and the field stays empty (absence, not null, is the
 						// unset for numbers). Number("") is 0, so the old clamp wrote 12.
-						if (v === "") {
-							onSectionChange({ ...appearance, proseFontSize: undefined });
-							return;
-						}
+						if (v === "") return onSectionChange({ ...appearance, proseFontSize: undefined });
 						const n = Number(v);
-						if (!Number.isFinite(n)) return; // bad input: no write, factory stays
-						onSectionChange({ ...appearance, proseFontSize: Math.min(24, Math.max(12, Math.round(n))) });
+						if (!Number.isFinite(n)) return false; // bad input: no write, factory stays
+						return onSectionChange({ ...appearance, proseFontSize: Math.min(24, Math.max(12, Math.round(n))) });
 					}}
+				/>
+			</SettingsRow>
+			<SettingsRow label="Code ligatures" hint="Monospace joins" testid="row-code-ligatures">
+				<Toggle
+					checked={appearance?.codeLigatures ?? false}
+					label="Code ligatures"
+					onChange={(on) => onSectionChange({ ...appearance, codeLigatures: on })}
 				/>
 			</SettingsRow>
 			<SettingsRow label="Session names in serif" testid="row-session-serif">
@@ -309,13 +365,10 @@ export function AppearanceSection({
 					onCommit={(v) => {
 						// Empty = factory default (owner, fix wave): Number("") is 0, so
 						// Absence is the unset representation — the old clamp wrote 100.
-						if (v === "") {
-							onSectionChange({ ...appearance, mdRendering: { ...md, headingWeight: undefined } });
-							return;
-						}
+						if (v === "") return onSectionChange({ ...appearance, mdRendering: { ...md, headingWeight: undefined } });
 						const n = Number(v);
-						if (!Number.isFinite(n)) return;
-						onSectionChange({
+						if (!Number.isFinite(n)) return false;
+						return onSectionChange({
 							...appearance,
 							mdRendering: { ...md, headingWeight: Math.min(900, Math.max(100, Math.round(n))) },
 						});
@@ -341,6 +394,13 @@ export function AppearanceSection({
 					ariaLabel="italic color"
 					testid="input-italic-color"
 					onCommit={(v) => onSectionChange({ ...appearance, mdRendering: { ...md, italicColor: v === "" ? null : v } })}
+				/>
+			</SettingsRow>
+			<SettingsRow label="Transcript width" testid="row-transcript-width">
+				<TranscriptWidthSlider
+					value={resolved.transcriptMaxWidth}
+					// Full = absence (the unset representation for numbers).
+					onCommit={(rem) => { void onSectionChange({ ...appearance, transcriptMaxWidth: rem ?? undefined }); }}
 				/>
 			</SettingsRow>
 		</>
@@ -412,18 +472,16 @@ export function GraphSection({
 						// Empty = factory default (the fix-wave discipline): absence is
 						// the unset for numbers — Number("") is 0, so clamping would
 						// write the floor instead of unsetting.
-						if (v === "") {
-							onSectionChange({ ...graph, extractionChunkTokens: undefined });
-							return;
-						}
+						if (v === "") { onSectionChange({ ...graph, extractionChunkTokens: undefined }); return true; }
 						const n = Number(v);
-						if (!Number.isFinite(n) || n <= 0) return; // bad input: no write
+						if (!Number.isFinite(n) || n <= 0) return false; // bad input: no write
 						// Mirror the server sanitize exactly: floor only (cost
 						// protection), no ceiling — a big budget is the user's call.
 						onSectionChange({
 							...graph,
 							extractionChunkTokens: Math.max(EXTRACTION_CHUNK_TOKENS_FLOOR, Math.round(n)),
 						});
+						return true;
 					}}
 				/>
 			</SettingsRow>

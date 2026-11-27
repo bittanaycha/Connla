@@ -30,7 +30,7 @@ import { createPracticeAgent } from "../src/agent/teacher-agent.ts";
 import { handleChatRequest } from "../src/server/chat-handler.ts";
 import { runningTurn } from "../src/server/turn-runs.ts";
 import { chatStore } from "../src/store/chats.ts";
-import { activeProblemOf, needsContinuation } from "../src/core/index.ts";
+import { activeProblemOf, activeProblemOccurrenceOf, needsContinuation } from "../src/core/index.ts";
 import { PATHS } from "../config.ts";
 import { CONCLUDE_ACK_TEXT } from "../src/core/contracts/chat.ts";
 import type { LhMessage } from "../src/core/native-messages.ts";
@@ -152,7 +152,7 @@ describe("practice flow (scripted model)", () => {
 		assert.equal(ack.toolName, "problem");
 		assert.equal(ack.isError, false);
 		assert.equal(needsContinuation(afterPose), false);
-		const pose = activeProblemOf(afterPose);
+		const pose = activeProblemOccurrenceOf(afterPose);
 		assert.equal(pose?.toolCallId, "call-p1");
 		// The pose's own message id rides along: it is the selection popup's
 		// backlink anchor when a glossary term is saved from the dock.
@@ -160,7 +160,7 @@ describe("practice flow (scripted model)", () => {
 			(m) => (m as { role?: string }).role === "assistant" && JSON.stringify((m as { content?: unknown }).content).includes('"call-p1"'),
 		) as { id?: string } | undefined;
 		assert.ok(poseAssistant?.id, "the persisted pose carries a message id");
-		assert.equal(pose?.messageId, poseAssistant.id);
+		assert.equal((pose as { messageId?: string } | null)?.messageId, poseAssistant.id);
 
 		// ── Turn 2: the submission arrives as a single-lane thinking message ──
 		await drainTurn(post(chat.id, { type: "thinking", problemCallId: "call-p1", text: "|G|=p; ⟨x⟩ has order dividing p" }), factory);

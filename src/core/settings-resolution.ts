@@ -78,6 +78,7 @@ export interface EffectiveSettings {
 	/** Hands-free voice mode (2026-11-27): the master switch + the voice. */
 	voice: Required<VoiceSettings>;
 	agent: {
+		workerRequestConcurrency: number;
 		models: Record<BackgroundModelRole, EffectiveModelSpec | undefined>;
 		/** Delta map as stored — consumers resolve absent key → enabled. */
 		tools: Record<string, boolean>;
@@ -122,6 +123,16 @@ export function resolveConversationSpec(
 		id: model.id,
 		thinkingLevel: chat?.thinkingLevel ?? strong?.thinkingLevel,
 	};
+}
+
+/** Side questions (#16): the chat's own conversation chain, under the
+ *  optional agent.models.sideQuestion override (field by field). */
+export function resolveSideQuestionSpec(chat: ChatSettings | undefined, record: UserSettings | null): EffectiveModelSpec | null {
+	const conversation = resolveConversationSpec(chat, resolveSlot(record?.models?.strong));
+	const override = record?.agent?.models?.sideQuestion;
+	const model = override?.model ?? (conversation ? { provider: conversation.provider, id: conversation.id } : undefined);
+	if (!model) return null;
+	return { provider: model.provider, id: model.id, thinkingLevel: override?.thinkingLevel ?? conversation?.thinkingLevel };
 }
 
 /** Full-chain resolution for ANY role (BYOK, owner 2026-09-22):
@@ -200,6 +211,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			voice: record?.voice?.voice ?? FACTORY_SETTINGS.voice.voice,
 		},
 		agent: {
+			workerRequestConcurrency: agent.workerRequestConcurrency ?? FACTORY_SETTINGS.agent.workerRequestConcurrency,
 			models,
 			tools: agent.tools ?? {},
 			prompts: agent.prompts ?? {},
@@ -216,7 +228,11 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 			background: appearance.background ?? factoryAppearance.background,
 			fontFamily: appearance.fontFamily ?? factoryAppearance.fontFamily,
 			proseFontSize: appearance.proseFontSize ?? factoryAppearance.proseFontSize,
+			codeLigatures: appearance.codeLigatures ?? factoryAppearance.codeLigatures,
 			sessionNameSerif: appearance.sessionNameSerif ?? factoryAppearance.sessionNameSerif,
+			compactSessionList: appearance.compactSessionList ?? factoryAppearance.compactSessionList,
+			transcriptMaxWidth: appearance.transcriptMaxWidth ?? factoryAppearance.transcriptMaxWidth,
+			adaptiveQuestions: appearance.adaptiveQuestions ?? factoryAppearance.adaptiveQuestions,
 			mdRendering: {
 				headingWeight: md.headingWeight ?? factoryMd.headingWeight,
 				boldColor: md.boldColor ?? factoryMd.boldColor,
@@ -238,6 +254,7 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 		},
 		compaction: {
 			thresholdTokens: record?.compaction?.thresholdTokens ?? FACTORY_SETTINGS.compaction.thresholdTokens,
+			includeReasoning: record?.compaction?.includeReasoning ?? FACTORY_SETTINGS.compaction.includeReasoning,
 		},
 		customProvider: {
 			baseUrl: record?.customProvider?.baseUrl ?? "",

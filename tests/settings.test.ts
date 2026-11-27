@@ -21,6 +21,7 @@ describe("FACTORY_SETTINGS (the compiled factory layer)", () => {
 	it("pins the owner-decided defaults", () => {
 		assert.equal(CURRENT_SETTINGS_VERSION, 1);
 		assert.deepEqual(FACTORY_SETTINGS.general, { autoUpdate: true });
+		assert.deepEqual(FACTORY_SETTINGS.agent, { workerRequestConcurrency: 8 });
 		// wave 7 collapse: the master switch ONLY + the extraction-UX
 		// redesign's chunk budget (2026-09-24); doubled to 8192 with the
 		// digest-aware redesign (2026-09-30), then HALVED BACK to 4096
@@ -30,7 +31,7 @@ describe("FACTORY_SETTINGS (the compiled factory layer)", () => {
 		assert.equal(a.mode, "light");
 		assert.equal(a.background, null); // the mode's own default, not a factory hex
 		assert.equal(a.fontFamily, null); // Source Sans 3
-		assert.equal(a.proseFontSize, 16);
+		assert.equal(a.proseFontSize, 19);
 		assert.equal(a.sessionNameSerif, true);
 		assert.equal(a.mdRendering.headingWeight, 900);
 		assert.equal(a.mdRendering.boldColor, null); // white
@@ -39,7 +40,7 @@ describe("FACTORY_SETTINGS (the compiled factory layer)", () => {
 
 	it("has NO factory model pin — chat defaults and role overrides start absent", () => {
 		assert.equal("chat" in FACTORY_SETTINGS, false);
-		assert.equal("agent" in FACTORY_SETTINGS, false);
+		assert.equal("models" in FACTORY_SETTINGS.agent, false);
 	});
 });
 
@@ -53,6 +54,17 @@ describe("isHexColor", () => {
 });
 
 describe("sanitizeUserSettings", () => {
+	it("worker concurrency keeps positive safe integers and drops invalid values without clamping", () => {
+		for (const value of [1, 8, 100_000, Number.MAX_SAFE_INTEGER]) {
+			const out = sanitizeUserSettings({ version: 1, agent: { workerRequestConcurrency: value, tools: { research: false } } });
+			assert.deepEqual(out?.agent, { workerRequestConcurrency: value, tools: { research: false } });
+		}
+		for (const value of [0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, NaN, Infinity, -Infinity, "8", "", null, true, [], {}]) {
+			const out = sanitizeUserSettings({ version: 1, agent: { workerRequestConcurrency: value, tools: { research: false } } });
+			assert.deepEqual(out?.agent, { tools: { research: false } }, String(value));
+		}
+	});
+
 	it("round-trips a fully valid record field-for-field", () => {
 		const record = {
 			version: 1,
@@ -71,7 +83,7 @@ describe("sanitizeUserSettings", () => {
 				cheap: { thinkingLevel: "medium" },
 			},
 			appearance: {
-				mode: "light",
+				mode: "dark",
 				background: "#ffffff",
 				fontFamily: "Some Font",
 				proseFontSize: 18,
@@ -101,7 +113,7 @@ describe("sanitizeUserSettings", () => {
 		const out = sanitizeUserSettings({
 			general: { autoUpdate: "yes" },
 			agent: { tools: { research: "no" }, prompts: { "system-prompt.md": 1 }, models: { researcher: "fast" } },
-			appearance: { mode: "sepia", sessionNameSerif: "true" },
+			appearance: { theme: "Sepia!", sessionNameSerif: "true" },
 			graph: { enabled: 0 },
 		});
 		assert.ok(out);
@@ -147,6 +159,23 @@ describe("sanitizeUserSettings", () => {
 		assert.equal(out.appearance?.background, null);
 		assert.equal(out.appearance?.mdRendering?.boldColor, "#f00");
 		assert.equal(out.appearance?.mdRendering?.italicColor, null);
+	});
+
+	it("appearance: theme ids and colour overrides are gone; mode and background survive", () => {
+		const out = sanitizeUserSettings({
+			appearance: { mode: "dark", theme: "catppuccin-mocha", colors: { warning: "#fab387" }, background: "#101010" },
+		});
+		assert.ok(out);
+		assert.equal(out.appearance?.mode, "dark");
+		assert.equal(out.appearance?.background, "#101010");
+		assert.equal("theme" in (out.appearance ?? {}), false);
+		assert.equal("colors" in (out.appearance ?? {}), false);
+	});
+
+	it("appearance: the light-mode wave's mode/lightBackground are no longer read", () => {
+		const out = sanitizeUserSettings({ appearance: { mode: "light", lightBackground: "#eeeeee", background: "#101010" } });
+		assert.ok(out);
+		assert.deepEqual(out.appearance, { mode: "light", background: "#101010" });
 	});
 
 	it("empty strings/whitespace fontFamily → null (Source Sans 3); wrong-type → null too (the default)", () => {
@@ -210,13 +239,14 @@ describe("sanitizeUserSettings", () => {
 		assert.deepEqual(out.agent?.tools, { quiz: false, demo: true });
 	});
 
-	it("BACKGROUND_MODEL_ROLES matches the five background roles (practice trio deleted 2026-10-04)", () => {
+	it("BACKGROUND_MODEL_ROLES matches the six override roles (practice trio deleted 2026-10-04, sideQuestion added)", () => {
 		assert.deepEqual([...BACKGROUND_MODEL_ROLES], [
 			"researcher",
 			"demoBuilder",
 			"visualMaker",
 			"extractor",
 			"auditor",
+			"sideQuestion",
 		]);
 	});
 });

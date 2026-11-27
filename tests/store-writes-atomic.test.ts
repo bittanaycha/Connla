@@ -61,8 +61,8 @@ describe("failed saves leave the old file whole", () => {
 
 	it("settings", (t) => {
 		assertAllOrNothing(t, config.SETTINGS_FILE,
-			() => writeSettings({ version: 1, appearance: { mode: "light" } }),
-			() => writeSettings({ version: 1, appearance: { mode: "dark" } }));
+			() => writeSettings({ version: 1, appearance: { mode: "dark" } }),
+			() => writeSettings({ version: 1, appearance: { mode: "light" } }));
 	});
 
 	it("notes sources: import and delete", (t) => {
@@ -113,7 +113,7 @@ describe("Windows sharing violations: per-writer compatibility policy (modeled)"
 			const { id } = jobStore.createJob({ kind: "research", chatId: "chat_policy", toolCallId: "tc_update" });
 			return { file: path.join(config.PATHS.data, "jobs", `${id}.json`), save: () => jobStore.updateJob(id, { status: "done" }) };
 		} },
-		{ name: "settings", fallback: true, prepare: () => ({ file: config.SETTINGS_FILE, save: () => writeSettings({ version: 1, appearance: { mode: "light" } }) }) },
+		{ name: "settings", fallback: true, prepare: () => ({ file: config.SETTINGS_FILE, save: () => writeSettings({ version: 1, appearance: { mode: "dark" } }) }) },
 		{ name: "source update", fallback: true, prepare: () => ({ file: config.SOURCES_FILE, save: () => graphStore.upsertSource({ id: "src_policy", filePath: "/synthetic.md", importedAt: "2026-11-01T00:00:00Z" }) }) },
 		{ name: "render settings", fallback: true, prepare: () => ({ file: config.RENDER_SETTINGS_FILE, save: () => writeRenderSettings({ linkDistance: 90 }) }) },
 		{ name: "graph format", fallback: true, prepare: () => {

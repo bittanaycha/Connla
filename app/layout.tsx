@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { JetBrains_Mono, Source_Sans_3 } from "next/font/google";
 import { GeistMono } from "geist/font/mono";
+import { connection } from "next/server";
 import "katex/dist/katex.min.css";
 import "./globals.css";
 import { AppShell, SidebarProvider } from "@/components/sidebar";
@@ -10,6 +11,7 @@ import { AppearanceProvider } from "@/components/settings/appearance";
 import { VoiceProvider } from "@/components/voice/voice-provider";
 import UpdateBanner from "@/components/update-banner";
 import { IntroSplash } from "@/components/intro-splash";
+import { PluginsProvider } from "@/components/plugins";
 
 // Furniture = JetBrains Mono, self-hosted through next/font. Prose and titles
 // are the platform book face (see --font-prose in globals.css); Source Sans 3
@@ -26,7 +28,11 @@ export const metadata: Metadata = {
 	description: "A teacher with a memory. Sessions, quizzes, and a knowledge graph of what you know.",
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+	// Per-machine disk state: without connection() a prerendered route
+	// (settings) would bake the BUILD machine's record. The palette itself is
+	// the inline script below plus the appearance provider.
+	await connection();
 	return (
 		<html lang="en" className={`${ui.variable} ${prose.variable} ${code.variable}`} suppressHydrationWarning>
 			<body className="min-h-dvh antialiased">
@@ -42,15 +48,17 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 			{/* The notification channel rides OUTSIDE everything: sidebar, dock,
 				 and pages all subscribe as the polls retire (push S3, 2026-10-02). */}
 			<ServerEventsProvider>
-				<AppearanceProvider>
-					<VoiceProvider>
+				<PluginsProvider>
+					<AppearanceProvider>
+						<VoiceProvider>
 						<SidebarProvider>
 							<ActivityProvider>
 								<AppShell>{children}</AppShell>
 							</ActivityProvider>
 						</SidebarProvider>
-					</VoiceProvider>
-				</AppearanceProvider>
+						</VoiceProvider>
+					</AppearanceProvider>
+				</PluginsProvider>
 			</ServerEventsProvider>
 			{/* Auto-update banner (Wave C): fixed card, Electron-only pushes. */}
 			<UpdateBanner />

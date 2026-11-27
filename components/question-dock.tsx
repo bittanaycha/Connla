@@ -6,9 +6,10 @@ import { Button } from "@/components/ui/button";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { useDragGuard } from "@/components/click-guard";
 import { useEnterSubmits } from "@/components/enter-submits";
-import { PathInput } from "@/components/path-input";
+import { PathInput, pathInputClassName } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { ToolContentResponse } from "@/components/ai-elements/message";
+import type { PrepareBuiltinSubmission } from "@/components/plugin-submission-adapters";
 import { cn } from "@/lib/utils";
 import {
 	buildAnswer,
@@ -43,7 +44,89 @@ import {
 	type Phase3,
 } from "@/src/core";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
+import { CONFIDENCE_ROW_PAD, cloneWithImageSizes } from "@/components/question-layout";
+export type { QuestionLayoutRequest } from "@/components/use-question-layout";
 import { setVoiceAnswerTarget, voiceAnswerTarget } from "@/components/voice/voice-target";
+
+// ─── The question card's static geometry ────────────────────────────────────
+// Shared by questionCardStandIn below: answered cards measure a stand-in of
+// the question card, so both solve the same layout.
+const QC_LABEL = "mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground";
+const QC_QUESTION = "mb-3 font-medium";
+const QC_CONTEXT = "mb-3 text-sm text-muted-foreground";
+const QC_OPTION_LIST = "flex flex-col gap-2 pb-2";
+const QC_OPTION_ROW = "flex items-center gap-3 rounded-lg border px-3 py-2 text-left text-sm outline-none transition-colors";
+const QC_OPTION_MARK = "flex size-4 shrink-0 items-center justify-center border";
+const QC_OPTION_LETTER = "text-[0.625rem] font-medium leading-none";
+const QC_OTHER_INPUT = "lh-input w-full min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground";
+const OTHER_PLACEHOLDER = "Type your own answer…";
+const QC_CONFIDENCE_ROW = "flex items-center gap-3";
+const QC_CONFIDENCE_LABEL = "shrink-0 text-xs font-medium uppercase tracking-wide";
+const QC_CONFIDENCE_TRACK = "relative h-4 min-w-0 flex-1";
+const QC_CONFIDENCE_VALUE = "w-[4ch] shrink-0 text-center font-mono text-sm tabular-nums";
+
+/** The question card's label: the tool's own name for probe-phase calls. */
+export function questionCardLabel(tool: string | undefined, kind: string, questionType: string | undefined): string {
+	if (tool === "probe") return "Probe";
+	if (tool === "recall") return "Recall";
+	if (kind === "quiz") return questionType === "predict" ? "Prediction" : "Check";
+	if (kind === "explain") return "Explain";
+	return "Question";
+}
+
+/** What an answered card knows of the question it answered. */
+export interface QuestionCardContent {
+	label: string;
+	kind: "quiz" | "ask";
+	multiSelect: boolean;
+	question: HTMLElement;
+	context: HTMLElement | null;
+	options: HTMLElement[];
+	optionLetters?: readonly (string | undefined)[];
+}
+
+/** A detached stand-in of the pending question card's question part, option
+ *  list and confidence row, built from the same classes, for the layout
+ *  probe: the answered card's layout is then exactly the question card's. */
+export function questionCardStandIn(doc: Document, c: QuestionCardContent): { question: HTMLElement; options: HTMLElement; confidence: HTMLElement | null } {
+	const el = (tag: string, className: string, ...children: (Node | string)[]) => {
+		const node = doc.createElement(tag);
+		node.className = className;
+		node.append(...children);
+		return node;
+	};
+	const contents = (live: HTMLElement) => [...live.childNodes].map((n) => (n instanceof HTMLElement ? cloneWithImageSizes(n) : n.cloneNode(true)));
+	const question = el("div", "",
+		el("div", QC_LABEL, c.label + (c.multiSelect ? " · select all that apply" : "")),
+		el("div", QC_QUESTION, ...contents(c.question)),
+	);
+	if (c.context) question.append(el("div", QC_CONTEXT, ...contents(c.context)));
+	const mark = (round: boolean) => el("span", cn(QC_OPTION_MARK, round ? "rounded-full" : "rounded-sm", "border-muted-foreground/40"));
+	const list = el("div", QC_OPTION_LIST);
+	for (const [i, option] of c.options.entries()) {
+		const icon = mark(!c.multiSelect);
+		const letter = c.optionLetters?.[i];
+		if (letter) icon.append(el("span", QC_OPTION_LETTER, letter));
+		list.append(el("button", QC_OPTION_ROW, icon, el("span", "", ...contents(option))));
+	}
+	if (c.kind === "quiz") list.append(el("button", cn(QC_OPTION_ROW, "border-dashed"), mark(true), el("span", "", "I don't know")));
+	if (c.kind === "ask") {
+		const input = el("div", cn(pathInputClassName(true), QC_OTHER_INPUT));
+		input.dataset.empty = "true";
+		input.dataset.placeholder = OTHER_PLACEHOLDER;
+		list.append(el("div", cn(QC_OPTION_ROW, "border-dashed"), mark(!c.multiSelect), input));
+	}
+	const options = el("div", "", list);
+	const confidence = c.kind === "quiz"
+		? el("div", CONFIDENCE_ROW_PAD,
+			el("div", QC_CONFIDENCE_ROW,
+				el("span", QC_CONFIDENCE_LABEL, "Confidence"),
+				el("div", QC_CONFIDENCE_TRACK),
+				el("span", QC_CONFIDENCE_VALUE, "50%")))
+		: null;
+	return { question, options, confidence };
+}
+
 
 /** The reply window after the last spoken utterance: long enough to add a
  *  number ("about seventy") or a sentence of reasoning ("because the shells
@@ -125,6 +208,15 @@ export interface QuestionDockProps {
 	onVoiceAnswered?: (question: QuestionData) => void;
 	/** The microphone's failure message (no key, denied permission). */
 	voiceError?: string | null;
+	/** Upstream 0.7.0 submission hooks: the host may need to prepare a plugin
+	 *  submission before the answer is sent (async gates, image upload). */
+	onPrepareSubmission?: PrepareBuiltinSubmission;
+	hasPendingInput?: boolean | ((question: QuestionData) => boolean);
+	preparing?: boolean;
+	viewReader?: unknown;
+	workingRef?: unknown;
+	layoutRequest?: unknown;
+	onLayout?: unknown;
 }
 
 export function QuestionDock({
@@ -145,6 +237,9 @@ export function QuestionDock({
 	voiceMode = false,
 	onVoiceAnswered,
 	voiceError,
+	hasPendingInput,
+	preparing = false,
+	onPrepareSubmission,
 }: QuestionDockProps) {
 	// The probe-phase names (owner, 2026-10-09) canonicalize onto their
 	// teach twins for every dock concern — parse dispatch, labels, kinds:
@@ -201,6 +296,9 @@ export function QuestionDock({
 					voiceMode={voiceMode}
 					onVoiceAnswered={onVoiceAnswered}
 					voiceError={voiceError}
+					hasPendingInput={hasPendingInput}
+					preparing={preparing}
+					onPrepareSubmission={onPrepareSubmission}
 				/>
 			</div>
 		</>
@@ -302,6 +400,9 @@ function QuestionDockForm({
 	voiceMode = false,
 	onVoiceAnswered,
 	voiceError,
+	hasPendingInput,
+	preparing = false,
+	onPrepareSubmission,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	// Option rows are buttons AND prose: a drag that selects their words
@@ -414,13 +515,47 @@ function QuestionDockForm({
 		setSel(toggleOption(selectMode, sel, idx));
 	};
 
-	const canSubmit =
+	const nativeCanSubmit =
 		qd.mode === "text"
 			? text.trim().length > 0
 			: sel.dontKnow || (sel.otherSelected && other.trim().length > 0) || sel.selected.size > 0;
+	// A pending plugin input is already an answer; the host is only waiting on
+	// its own gates (image upload, submission prep).
+	const pendingAnswer = typeof hasPendingInput === "function" ? hasPendingInput(qd) : hasPendingInput === true;
+	const canSubmit = nativeCanSubmit || pendingAnswer;
+	const currentQuestion = useRef(qd);
+	currentQuestion.current = qd;
+	const mounted = useRef(true);
+	useEffect(() => {
+		mounted.current = true;
+		return () => {
+			mounted.current = false;
+		};
+	}, []);
+	const formValues = useRef({ sel, other, confIdx });
+	formValues.current = { sel, other, confIdx };
+	const captureRequest = (): AnswerRequest => {
+		const snapshot = formValues.current;
+		return {
+			dontKnow: snapshot.sel.dontKnow,
+			values: [...snapshot.sel.selected].map((i) => qd.options[i]!.value),
+			other: snapshot.sel.otherSelected ? snapshot.other : undefined,
+			text: qd.mode === "text" ? answerTextRef.current : undefined,
+			thinking: qd.mode !== "text" ? thinkingTextRef.current.trim() || undefined : undefined,
+			confidence: kind === "quiz" ? CONFIDENCE_STOPS[snapshot.confIdx] : undefined,
+		};
+	};
 
 	const submit = () => {
-		if (!canSubmit || compactionRunning) return;
+		if (!canSubmit || compactionRunning || preparing) return;
+		if (onPrepareSubmission) {
+			onPrepareSubmission({
+				question: qd,
+				isCurrent: () => mounted.current && currentQuestion.current === qd,
+				capture: captureRequest,
+			});
+			return;
+		}
 		/* FINISH DICTATION FIRST (owner, 2026-10-01): Enter may arrive while
 		 * a run is live with reasoning still in Deepgram's hands. Stop the
 		 * run, let the last finals land in the target field, and only then
@@ -1150,7 +1285,7 @@ function QuestionDockForm({
 						</span>
 						<Button
 							type="submit"
-							disabled={!canSubmit || compactionRunning}
+							disabled={!canSubmit || compactionRunning || preparing}
 							className="ml-auto h-9 rounded-[6px] px-3.5 text-sm font-medium"
 						>
 							Submit answer

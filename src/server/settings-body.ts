@@ -28,7 +28,7 @@ import type {
 	RoleModelOverride,
 	VoiceSettings,
 } from "../core/settings.ts";
-import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, CUSTOM_MODEL_PIN_FLOOR, EXTRACTION_CHUNK_TOKENS_FLOOR, MODEL_SLOTS } from "../core/settings.ts";
+import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, CUSTOM_MODEL_PIN_FLOOR, EXTRACTION_CHUNK_TOKENS_FLOOR, isTranscriptMaxWidth, MODEL_SLOTS, TRANSCRIPT_WIDTH_MAX_REM, TRANSCRIPT_WIDTH_MIN_REM } from "../core/settings.ts";
 import { WRITABLE_TOOL_KEYS } from "../core/pending.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
 import { isDictationLanguage } from "../core/dictation.ts";
@@ -150,13 +150,19 @@ function parseBooleanMap(value: unknown, field: string): { map?: Record<string, 
 	return { map: out };
 }
 
-/** agent: { models?, tools?, prompts? } — model/thinking validity against
+/** agent: { workerRequestConcurrency?, models?, tools?, prompts? } — model/thinking validity against
  *  the catalog is checked by the route (validateChatSettings discipline);
  *  prompt switch-on membership is checked by the route (needs the store). */
 export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentSettings> {
 	const raw = asRecord(body);
 	if (!raw) return { ok: false, error: "Invalid JSON body" };
 	const settings: AgentSettings = {};
+	if (raw.workerRequestConcurrency !== undefined) {
+		if (typeof raw.workerRequestConcurrency !== "number" || !Number.isSafeInteger(raw.workerRequestConcurrency) || raw.workerRequestConcurrency <= 0) {
+			return { ok: false, error: "workerRequestConcurrency must be a positive, safely representable whole number" };
+		}
+		settings.workerRequestConcurrency = raw.workerRequestConcurrency;
+	}
 	if (raw.models !== undefined) {
 		const models = asRecord(raw.models);
 		if (!models) return { ok: false, error: "models must be an object" };
@@ -235,15 +241,15 @@ function parseHexOrNull(value: unknown, field: string): { color?: string | null;
 }
 
 /** appearance: { mode?, background?, fontFamily?, proseFontSize?,
- *  sessionNameSerif?, mdRendering? } */
+ *  codeLigatures?, sessionNameSerif?, compactSessionList?, transcriptMaxWidth?,
+ *  adaptiveQuestions?, mdRendering? } — the Connla skin has no theme
+ *  presets; `mode` picks the palette. */
 export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<AppearanceSettings> {
 	const raw = asRecord(body);
 	if (!raw) return { ok: false, error: "Invalid JSON body" };
 	const settings: AppearanceSettings = {};
 	if (raw.mode !== undefined) {
-		if (raw.mode !== "dark" && raw.mode !== "light") {
-			return { ok: false, error: "mode must be \"dark\" or \"light\"" };
-		}
+		if (raw.mode !== "light" && raw.mode !== "dark") return { ok: false, error: "mode must be light or dark" };
 		settings.mode = raw.mode;
 	}
 	if (raw.background !== undefined) {
@@ -268,11 +274,38 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 		}
 		settings.proseFontSize = raw.proseFontSize;
 	}
+	if (raw.codeLigatures !== undefined) {
+		if (typeof raw.codeLigatures !== "boolean") {
+			return { ok: false, error: "codeLigatures must be a boolean" };
+		}
+		settings.codeLigatures = raw.codeLigatures;
+	}
 	if (raw.sessionNameSerif !== undefined) {
 		if (typeof raw.sessionNameSerif !== "boolean") {
 			return { ok: false, error: "sessionNameSerif must be a boolean" };
 		}
 		settings.sessionNameSerif = raw.sessionNameSerif;
+	}
+	if (raw.compactSessionList !== undefined) {
+		if (typeof raw.compactSessionList !== "boolean") {
+			return { ok: false, error: "compactSessionList must be a boolean" };
+		}
+		settings.compactSessionList = raw.compactSessionList;
+	}
+	if (raw.transcriptMaxWidth !== undefined) {
+		if (!isTranscriptMaxWidth(raw.transcriptMaxWidth)) {
+			return {
+				ok: false,
+				error: `transcriptMaxWidth must be an even integer between ${TRANSCRIPT_WIDTH_MIN_REM} and ${TRANSCRIPT_WIDTH_MAX_REM} (rem); omit it for Full`,
+			};
+		}
+		settings.transcriptMaxWidth = raw.transcriptMaxWidth;
+	}
+	if (raw.adaptiveQuestions !== undefined) {
+		if (typeof raw.adaptiveQuestions !== "boolean") {
+			return { ok: false, error: "adaptiveQuestions must be a boolean" };
+		}
+		settings.adaptiveQuestions = raw.adaptiveQuestions;
 	}
 	if (raw.mdRendering !== undefined) {
 		const md = asRecord(raw.mdRendering);
@@ -382,7 +415,7 @@ export function parseModelsSettingsBody(body: unknown): SettingsBodyResult<Model
 	return { ok: true, settings };
 }
 
-/** compaction (owner round 14): the context-compaction threshold — the
+/** compaction: opt-in reasoning accounting (boolean, default off) and the
  *  projected-token budget over which a session summarizes its own history
  *  into the compaction marker. Strict write side: a present
  *  thresholdTokens must be a number at or above the floor (the floor is
@@ -394,6 +427,12 @@ export function parseCompactionSettingsBody(body: unknown): SettingsBodyResult<C
 	const raw = asRecord(body);
 	if (!raw) return { ok: false, error: "Invalid JSON body" };
 	const settings: CompactionSettings = {};
+	if (raw.includeReasoning !== undefined) {
+		if (typeof raw.includeReasoning !== "boolean") {
+			return { ok: false, error: "includeReasoning must be true or false" };
+		}
+		settings.includeReasoning = raw.includeReasoning;
+	}
 	if (raw.thresholdTokens !== undefined) {
 		if (typeof raw.thresholdTokens !== "number" || !Number.isFinite(raw.thresholdTokens)) {
 			return { ok: false, error: "thresholdTokens must be a number" };

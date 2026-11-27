@@ -30,7 +30,11 @@ export function resolveAppearance(delta: AppearanceSettings | undefined) {
 		background: delta?.background ?? f.background,
 		fontFamily: delta?.fontFamily ?? f.fontFamily,
 		proseFontSize: delta?.proseFontSize ?? f.proseFontSize,
+		codeLigatures: delta?.codeLigatures ?? f.codeLigatures,
 		sessionNameSerif: delta?.sessionNameSerif ?? f.sessionNameSerif,
+		compactSessionList: delta?.compactSessionList ?? f.compactSessionList,
+		transcriptMaxWidth: delta?.transcriptMaxWidth ?? f.transcriptMaxWidth,
+		adaptiveQuestions: delta?.adaptiveQuestions ?? f.adaptiveQuestions,
 		mdRendering: {
 			headingWeight: delta?.mdRendering?.headingWeight ?? f.mdRendering.headingWeight,
 			boldColor: delta?.mdRendering?.boldColor ?? f.mdRendering.boldColor,
@@ -87,6 +91,11 @@ export function appearanceVars(a: ReturnType<typeof resolveAppearance>): Record<
 	// to the prose family — covers chat.tsx + new-session.tsx titles with
 	// zero component edits (they use the .font-title utility).
 	if (!a.sessionNameSerif) vars["--font-title"] = "var(--font-prose)";
+	// Code ligatures (Appearance): the shared code-only policy in globals.css
+	// reads this; prose and rendered diagrams never consume it.
+	vars["--lh-code-ligatures"] = a.codeLigatures ? "normal" : "none";
+	// Transcript width: absent = Full (the calc falls back to none).
+	if (a.transcriptMaxWidth !== null) vars["--lh-transcript-max"] = `${a.transcriptMaxWidth}rem`;
 	// Markdown rendering: heading weight + the emphasis inks (the vars
 	// were built "ready for the settings UI").
 	vars["--lh-heading-weight"] = String(a.mdRendering.headingWeight);
@@ -114,6 +123,9 @@ export const MODE_STORAGE_KEY = "connla.mode";
 interface AppearanceContextValue {
 	/** Resolved appearance; factory until the record arrives. */
 	appearance: ReturnType<typeof resolveAppearance>;
+	/** The mode the applied palette is in — consumers that resolve raw CSS
+	 *  tokens (graph canvas, mermaid) key on it. */
+	resolvedMode: "dark" | "light";
 	/** The record's raw appearance delta — what a writer must PUT back, so a
 	 *  toggle never freezes resolved defaults into the record. */
 	delta: AppearanceSettings | undefined;
@@ -123,6 +135,7 @@ interface AppearanceContextValue {
 
 const AppearanceContext = createContext<AppearanceContextValue>({
 	appearance: resolveAppearance(undefined),
+	resolvedMode: "light",
 	delta: undefined,
 	onAppearanceChange: () => {},
 });
@@ -131,8 +144,16 @@ export function useAppearance() {
 	return useContext(AppearanceContext);
 }
 
-export function AppearanceProvider({ children }: { children: React.ReactNode }) {
-	const [delta, setDelta] = useState<AppearanceSettings | undefined>(undefined);
+export function AppearanceProvider({
+	children,
+	initialAppearance,
+}: {
+	children: React.ReactNode;
+	/** Tests and the desktop's first paint seed the delta rather than
+	 *  flashing the factory palette. */
+	initialAppearance?: AppearanceSettings;
+}) {
+	const [delta, setDelta] = useState<AppearanceSettings | undefined>(initialAppearance);
 	const appliedRef = useRef<string>("");
 
 	// The vars apply on every change — stringified as the change signal.
@@ -162,6 +183,9 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 	// One fetch per app load: the record (sanitized server-side) carries the
 	// delta; resolution happens here against the compiled factory.
 	useEffect(() => {
+		// A seeded delta is the authoritative first paint (tests, desktop boot):
+		// fetching here could only race a newer canonical save.
+		if (initialAppearance !== undefined) return;
 		let alive = true;
 		fetch("/api/settings")
 			.then((r) => r.json())
@@ -171,19 +195,19 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 				// slice is unknown-shaped here, so it goes through the same
 				// resolve (absent/invalid fields = factory anyway).
 				const appearance = body.settings?.appearance;
-				setDelta(
-					appearance && typeof appearance === "object" ? (appearance as AppearanceSettings) : undefined,
-				);
+				// Absent section: keep the seeded delta (tests, first paint).
+				// An explicit slice replaces it.
+				if (appearance && typeof appearance === "object") setDelta(appearance as AppearanceSettings);
 			})
 			.catch(() => {/* settings stay factory — not worth a crash */});
 		return () => {
 			alive = false;
 		};
-	}, []);
+	}, [initialAppearance]);
 
 	// The mode: one class on <html>, and the same value mirrored for the
 	// pre-paint script. Runs before the vars so the pair moves together.
-	const mode = (delta?.mode ?? FACTORY_SETTINGS.appearance.mode) === "dark" ? "dark" : "light";
+	const mode: "dark" | "light" = (delta?.mode ?? FACTORY_SETTINGS.appearance.mode) === "dark" ? "dark" : "light";
 	useEffect(() => {
 		document.documentElement.classList.toggle("dark", mode === "dark");
 		try {
@@ -198,8 +222,8 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
 	}, []);
 
 	const value = useMemo(
-		() => ({ appearance: resolveAppearance(delta), delta, onAppearanceChange }),
-		[delta, onAppearanceChange],
+		() => ({ appearance: resolveAppearance(delta), resolvedMode: mode, delta, onAppearanceChange }),
+		[delta, mode, onAppearanceChange],
 	);
 	return <AppearanceContext.Provider value={value}>{children}</AppearanceContext.Provider>;
 }
