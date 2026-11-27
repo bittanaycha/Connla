@@ -1010,6 +1010,9 @@ function QuestionDockForm({
 										i === kbdIdx && !isSel && "ring-1 ring-border bg-accent/40",
 									)}
 								>
+									<span data-option-letter="" className="mt-0.5 w-3 shrink-0 font-ui text-[0.625rem] leading-4 text-muted-foreground">
+										{String.fromCharCode(65 + i)}
+									</span>
 									<span
 										className={cn(
 											"mt-0.5 flex size-4 shrink-0 items-center justify-center border",
