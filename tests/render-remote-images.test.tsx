@@ -55,7 +55,9 @@ for (const [name, render] of Object.entries(renderers)) {
 
 		it("links retain each renderer's existing behavior", () => {
 			const html = render("[the paper](https://example.com/paper)");
-			assert.match(html, name === "host" ? /<a[^>]+href="https:\/\/example.com\/paper"[^>]*>the paper<\/a>/ : /<button[^>]+data-streamdown="link"[^>]*>the paper<\/button>/);
+			// Connla renders every surface as a real anchor so the Wikipedia
+			// hover card can attach; upstream's button renderer is gone.
+			assert.match(html, /<a[^>]+href="https:\/\/example.com\/paper"[^>]*>the paper<\/a>/);
 		});
 	});
 }

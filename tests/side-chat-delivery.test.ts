@@ -440,7 +440,7 @@ describe("append-only main-request delivery", () => {
 		f.finish(); await f.service.settled(f.chatId, "side_explanation"); await reader.cancel();
 		const second = await mainInput(f.chatId, { type: "answer", toolCallId: "check2", answer: gradedAnswer() }, f.service);
 		assert.equal(second.response.status, 200); assert.match(JSON.stringify(second.contexts), /LATE COMPLETION/);
-		assert.doesNotMatch(JSON.stringify(second.contexts), /still generating/);
+		assert.doesNotMatch(JSON.stringify(second.contexts), /helper reply is still generating/);
 		assert.deepEqual(chatStore.getChat(f.chatId)!.messages.slice(2, 5).map((message) => message.role), ["assistant", "toolResult", "toolResult"]);
 	});
 

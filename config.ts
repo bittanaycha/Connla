@@ -30,7 +30,7 @@ export const PATHS = {
 	chats: path.join(/* turbopackIgnore: true */ DATA_ROOT, "chats"),
 	graph: path.join(/* turbopackIgnore: true */ DATA_ROOT, "graph"),
 	/** Built .apkg packages and their preview HTML (Anki wave). */
-	anki: path.join(DATA_ROOT, "anki"),
+	anki: path.join(/* turbopackIgnore: true */ DATA_ROOT, "anki"),
 	/** Debug artifacts (env-gated): data/debug/provider-events/<chatId>.jsonl
 	 * raw provider stream recordings (src/agent/provider-events.ts). */
 	debug: path.join(/* turbopackIgnore: true */ DATA_ROOT, "debug"),
@@ -128,16 +128,16 @@ export const SETTINGS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "s
  *   highlights.jsonl HighlightEntry — a saved quote + its source
  *   reading.jsonl   ReadingItem    — the handwritten/teacher-added list
  */
-export const GLOSSARY_FILE = path.join(DATA_ROOT, "glossary.jsonl");
-export const HIGHLIGHTS_FILE = path.join(DATA_ROOT, "highlights.jsonl");
-export const READING_LIST_FILE = path.join(DATA_ROOT, "reading.jsonl");
+export const GLOSSARY_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "glossary.jsonl");
+export const HIGHLIGHTS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "highlights.jsonl");
+export const READING_LIST_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "reading.jsonl");
 
 /** Quick-card queue (Anki wave): one JSONL list plus its source-language audio. */
-export const CARDS_FILE = path.join(DATA_ROOT, "cards.jsonl");
-export const CARDS_MEDIA_DIR = path.join(DATA_ROOT, "cards", "media");
+export const CARDS_FILE = path.join(/* turbopackIgnore: true */ DATA_ROOT, "cards.jsonl");
+export const CARDS_MEDIA_DIR = path.join(/* turbopackIgnore: true */ DATA_ROOT, "cards", "media");
 
 /** Edge TTS mp3 cache — derived, deletable, keyed by language+text digest. */
-export const TTS_CACHE_DIR = path.join(DATA_ROOT, "cache", "tts");
+export const TTS_CACHE_DIR = path.join(/* turbopackIgnore: true */ DATA_ROOT, "cache", "tts");
 
 /**
  * User prompt-override files (settings-storage wave, 2026-09-19): the
@@ -153,14 +153,6 @@ export const TTS_CACHE_DIR = path.join(DATA_ROOT, "cache", "tts");
  * a vanished segment stops composing but stays on disk.
  */
 export const PROMPTS_OVERRIDE_DIR = path.join(/* turbopackIgnore: true */ DATA_ROOT, "prompts");
-
-/**
- * Imported custom themes (theme wave, 2026-11-04): one `<id>.json` per
- * theme (core/themes.ts ThemeFile shape), written by POST /api/themes and
- * listed beside the built-in presets. The settings record names the
- * active one by id (appearance.theme).
- */
-export const THEMES_DIR = path.join(/* turbopackIgnore: true */ DATA_ROOT, "themes");
 
 /**
  * THE AUTH/KEY STORE (auth-keys wave, 2026-09-19): BYOK provider keys in a

@@ -256,7 +256,7 @@ describe("plan block render", () => {
 		// Lines + outlines at the app's standard 1px border weight (owner,
 		// 2026-09-26; was 1.5).
 		assert.match(html, /<rect[^>]*stroke-width="1"/);
-		assert.match(html, /max-width:162\.91px/); // (96+16) × 16/11: 11px labels reach at most the 16px prose size
+		assert.match(html, /max-width:193\.45px/); // (96+16) × 19/11: 11px labels reach at most the 19px prose size
 		// The cap follows the reading size picked in Settings.
 		const big = renderToStaticMarkup(
 			<AppearanceProvider initialAppearance={{ proseFontSize: 20 }}>
