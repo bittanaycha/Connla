@@ -26,11 +26,14 @@ import type {
 	ModelsSettings,
 	ModelSlot,
 	RoleModelOverride,
+	VoiceSettings,
 } from "../core/settings.ts";
 import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, CUSTOM_MODEL_PIN_FLOOR, EXTRACTION_CHUNK_TOKENS_FLOOR, MODEL_SLOTS } from "../core/settings.ts";
 import { WRITABLE_TOOL_KEYS } from "../core/pending.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
 import { isDictationLanguage } from "../core/dictation.ts";
+import { isPronounceLanguage } from "../core/pronounce.ts";
+import { isKokoroVoice, isVoiceEngine } from "../core/voice-catalog.ts";
 import { parseFileAccessSettings } from "../core/file-access.ts";
 
 /** Parsed-or-rejected — `ok: false` carries the 400's error message. */
@@ -416,6 +419,34 @@ export function parseDictationSettingsBody(body: unknown): SettingsBodyResult<Di
 	return { ok: true, settings: { language: raw.language } };
 }
 
+/** voice: { enabled?: boolean, language?: one of the shared TTS languages }.
+ *  Replace-whole like every section; `enabled` is strict (a string "true"
+ *  is a bug, not a preference). */
+export function parseVoiceSettingsBody(body: unknown): SettingsBodyResult<VoiceSettings> {
+	const raw = asRecord(body);
+	if (!raw) return { ok: false, error: "Invalid JSON body" };
+	const settings: VoiceSettings = {};
+	if (raw.enabled !== undefined) {
+		if (typeof raw.enabled !== "boolean") return { ok: false, error: "enabled must be true or false" };
+		settings.enabled = raw.enabled;
+	}
+	if (raw.language !== undefined) {
+		if (typeof raw.language !== "string" || !isPronounceLanguage(raw.language)) {
+			return { ok: false, error: "Unsupported voice language" };
+		}
+		settings.language = raw.language;
+	}
+	if (raw.engine !== undefined) {
+		if (!isVoiceEngine(raw.engine)) return { ok: false, error: "engine must be auto, local, or cloud" };
+		settings.engine = raw.engine;
+	}
+	if (raw.voice !== undefined) {
+		if (!isKokoroVoice(raw.voice)) return { ok: false, error: "Unknown Kokoro voice" };
+		settings.voice = raw.voice;
+	}
+	return { ok: true, settings };
+}
+
 /** The custom endpoint's per-model pins (PATCH /api/custom-provider): the
  *  whole desired map, replace-whole like every section. Strict write side — a
  *  token count must be a whole number at or above the floor (the read side
@@ -466,6 +497,7 @@ export const SETTINGS_SECTIONS = {
 	compaction: parseCompactionSettingsBody,
 	models: parseModelsSettingsBody,
 	dictation: parseDictationSettingsBody,
+	voice: parseVoiceSettingsBody,
 	claudeCode: parseClaudeCodeSettingsBody,
 } as const;
 

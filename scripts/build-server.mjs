@@ -10,6 +10,7 @@
  * exact build-only paths the tracer sweeps in: old installers and the
  * development Electron runtime. Broad trace exclusions break externals.
  */
+import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
@@ -28,6 +29,14 @@ if (!exists(path.join(STANDALONE, "server.js"))) {
 }
 
 // 1) Static assets: public/ → standalone/public, .next/static → standalone/.next/static
+// The ONNX runtime binaries live under public/ort and are copied there by
+// scripts/copy-ort.mjs (local voice wave, 2026-11-27); refresh them here so
+// a bare build-server run cannot ship a standalone without them.
+// Skipped when the runtime package is absent (the payload-curator fixtures
+// run this script in a bare temp root); a real checkout always has it.
+if (exists(path.join(ROOT, "node_modules", "onnxruntime-web", "dist"))) {
+	execFileSync(process.execPath, [path.join(ROOT, "scripts", "copy-ort.mjs")], { stdio: "inherit" });
+}
 const staticFrom = path.join(ROOT, ".next", "static");
 const staticTo = path.join(STANDALONE, ".next", "static");
 if (!exists(staticFrom)) {

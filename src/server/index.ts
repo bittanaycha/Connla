@@ -49,6 +49,7 @@ export * from "./anki-connect.ts";
 export * from "./cards.ts";
 export { authStore } from "../store/auth.ts";
 export * from "./settings-body.ts";
+export * from "./voice-model.ts";
 export { fileAccessConfigurationError } from "./file-access.ts";
 export * from "./turn-liveness.ts";
 export * from "./turn-runs.ts";

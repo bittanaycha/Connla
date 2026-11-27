@@ -35,6 +35,14 @@ export * from "./source-label.ts";
 export * from "./render-settings.ts";
 
 export * from "./question-core.ts";
+// Voice mode (hands-free wave, 2026-11-27): the pure halves of the spoken
+// lesson — markdown to speakable sentences, the command vocabulary, and the
+// spoken-answer parser. Browser-safe; no DOM.
+export * from "./speakable.ts";
+export * from "./voice-commands.ts";
+export * from "./voice-catalog.ts";
+export * from "./voice-answer.ts";
+export * from "./voice-refine.ts";
 // The event bus (push architecture, 2026-10-02): vocabulary + emit/subscribe
 // for every layer; the browser shell consumes the types + the runtime names
 // through this barrel (shell law: pure core via @/src/core only).

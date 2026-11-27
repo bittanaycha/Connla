@@ -33,6 +33,23 @@ Sessions are saved locally, including earlier messages when context is compacted
 
 Audio streams from your browser directly to Deepgram using a short-lived token. A `403 Insufficient permissions` error while obtaining that token can mean the key's role is insufficient.
 
+## Voice
+
+**Settings → Voice → Voice mode** makes the lesson hands-free: the teacher reads every turn aloud, and the app listens for the spoken controls. The speaker button in the top bar toggles the setting from the lesson itself; it is always visible.
+
+The teacher voice is a catalog, grouped by engine:
+
+- **Local (Kokoro)** runs on this Mac, needs no key, and speaks offline once its weights are downloaded. There are 16 voices across English, French, Spanish, Italian, Portuguese, Japanese, and Chinese. **Settings → Voice → Local voice** shows Not downloaded / Downloading / Ready and offers Download and Remove. The weights arrive on first use (about 90–160 MB, depending on whether the GPU path is used); while they download, the cloud voice reads instead. The factory voice is Emma, the British English voice. Kokoro is best in English.
+- **Cloud** is the app's existing chain per language — Azure Speech when an Azure key is configured, the Edge voice otherwise, and the operating system's voice if both fail. This is the only path for languages Kokoro does not cover (Welsh, Irish, Scottish Gaelic). Read-aloud never needs an extra key.
+
+The teacher voice is independent of the dictation language. Speech starts from the turn's first complete sentence and keeps pace as the text streams. Say **next** or **skip** at any point to stop the rest of the turn, or press **Esc**. The speaker button in the top bar turns the whole mode off and stops the current speech.
+
+Teach-phase checks stay behind the reveal. Say **ready** when you want the question; it is then read with its options. Answer with a letter ("B"), an ordinal ("the second one"), or the option's words. Multi-select accepts several ("B and D"); a quiz accepts "I don't know". The dock highlights the choice and counts down for 2.5 seconds — say **cancel** or press **Esc** to keep it, or stay silent to send. Free-text questions collect your words and send after the same pause. Once you submit, the teacher reads the correct option and the explanation.
+
+The microphone opens only while the teacher is reading and while a revealed question waits, and closes otherwise. Answers never interrupt speech; **next** and **skip** are the only interruptions.
+
+When the default input is a Bluetooth headset, voice mode captures from the built-in microphone instead, so the headset stays on high-quality audio instead of dropping to call quality whenever the teacher speaks.
+
 ## Use local files in a session
 
 In the desktop app, use the paperclip's **Files** or **Folder** choice, or drag files/folders into the content area, to insert their local paths. Files supports any file type and multiple selections; Folder attaches one directory path, including an empty folder, without expanding or reading its contents. Newly picked or dropped known folders get a trailing directory separator so their Folder icon survives saved messages and reloads; files stay unchanged. Older unmarked paths are not retrospectively classified. The agent can then locate/read supported content on the machine running LearnHarness under the existing file-access guards; attaching a path does not grant permissions. This is **not an upload**: originals stay where they are. Ordinary browsers cannot expose these local paths through the picker or drag-and-drop; you can paste a full path instead.

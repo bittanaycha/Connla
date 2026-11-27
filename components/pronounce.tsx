@@ -13,7 +13,7 @@ import {
 	type PronounceLanguage,
 } from "@/src/core";
 
-function speakableVoice(voices: SpeechSynthesisVoice[], language: PronounceLanguage): SpeechSynthesisVoice | null {
+export function speakableVoice(voices: SpeechSynthesisVoice[], language: PronounceLanguage): SpeechSynthesisVoice | null {
 	const target = PRONOUNCE_BCP47[language].toLowerCase();
 	const exact = voices.find((voice) => voice.lang.replace(/_/g, "-").toLowerCase() === target);
 	if (exact) return exact;

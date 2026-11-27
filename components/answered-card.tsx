@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import type { QuestionAnswerData } from "@/src/core";
 import { answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core";
+import { useVoice } from "@/components/voice/voice-provider";
 
 /**
  * Static rendering of an answered question (tool part in `output-available`).
@@ -22,7 +23,11 @@ import { answerForPresentation, parseAskInput, parseQuizInput } from "@/src/core
  */
 export function AnsweredCard({ answer: savedAnswer, input }: { answer: QuestionAnswerData; input?: unknown }) {
 	const answer = answerForPresentation(savedAnswer, input);
-	const [whyOpen, setWhyOpen] = useState(false); // the tucked explanation (predictions, owner 2026-10-03)
+	const voice = useVoice();
+	// The tutor READS the explanation on a voice-mode reveal, so it starts
+	// open: text the learner hears must be text they can also see (owner,
+	// 2026-11-27). Quiet mode keeps the tucked default.
+	const [whyOpen, setWhyOpen] = useState(voice.voice.enabled); // the tucked explanation (predictions, owner 2026-10-03)
 	if (answer.dismissed) {
 		return (
 			<div className="rounded-xl border bg-card p-4 text-sm text-muted-foreground">

@@ -25,6 +25,8 @@ import {
 	parseAskInput,
 	parseQuizInput,
 	parseExplainInput,
+	interpretSpokenFinal,
+	nearestConfidenceIndex,
 	toggleOption,
 	toggleOther,
 	type AnswerRequest,
@@ -37,9 +39,23 @@ import {
 	type QuestionMode,
 	type QuizToolInput,
 	type SelectMode,
+	type SpokenRefinement,
 	type Phase3,
 } from "@/src/core";
 import { CONFIDENCE_COLORS, confidenceRailStyle } from "@/components/confidence-rail";
+import { setVoiceAnswerTarget, voiceAnswerTarget } from "@/components/voice/voice-target";
+
+/** The reply window after the last spoken utterance: long enough to add a
+ *  number ("about seventy") or a sentence of reasoning ("because the shells
+ *  pile up"), short enough that a plain answer still feels answered. Silence
+ *  past the window sends; "submit" sends at once. */
+const VOICE_REPLY_WINDOW_MS = 8000;
+
+interface VoiceNote {
+	heard: string;
+	phase: "count";
+	seconds: number;
+}
 
 /**
  * The question dock — a pending quiz/ask REPLACES the chat composer: the
@@ -101,6 +117,14 @@ export interface QuestionDockProps {
 	 *  and say so in the hint row. The server registry is the real gate;
 	 *  this is the affordance. */
 	compactionRunning?: boolean;
+	/** Hands-free voice mode is on and this question has left the reveal
+	 *  gate: spoken answers route here (selection + countdown + submit). */
+	voiceMode?: boolean;
+	/** The answer was sent: the voice loop reads the correct choice and
+	 *  the explanation (hands-free wave). */
+	onVoiceAnswered?: (question: QuestionData) => void;
+	/** The microphone's failure message (no key, denied permission). */
+	voiceError?: string | null;
 }
 
 export function QuestionDock({
@@ -118,6 +142,9 @@ export function QuestionDock({
 	phase = "probe",
 	dictationClaim = true,
 	compactionRunning = false,
+	voiceMode = false,
+	onVoiceAnswered,
+	voiceError,
 }: QuestionDockProps) {
 	// The probe-phase names (owner, 2026-10-09) canonicalize onto their
 	// teach twins for every dock concern — parse dispatch, labels, kinds:
@@ -171,6 +198,9 @@ export function QuestionDock({
 					onEscape={onEscape}
 					dictationClaim={dictationClaim}
 					compactionRunning={compactionRunning}
+					voiceMode={voiceMode}
+					onVoiceAnswered={onVoiceAnswered}
+					voiceError={voiceError}
 				/>
 			</div>
 		</>
@@ -269,6 +299,9 @@ function QuestionDockForm({
 	onEscape,
 	dictationClaim = true,
 	compactionRunning = false,
+	voiceMode = false,
+	onVoiceAnswered,
+	voiceError,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	// Option rows are buttons AND prose: a drag that selects their words
@@ -376,7 +409,10 @@ function QuestionDockForm({
 		dictationClaim,
 	);
 
-	const toggle = (idx: number) => setSel(toggleOption(selectMode, sel, idx));
+	const toggle = (idx: number) => {
+		cancelVoiceRef.current();
+		setSel(toggleOption(selectMode, sel, idx));
+	};
 
 	const canSubmit =
 		qd.mode === "text"
@@ -395,14 +431,24 @@ function QuestionDockForm({
 			doSubmit();
 			return;
 		}
-		void finishDictation().then(doSubmit);
+		void finishDictation().then(() => doSubmit());
 	};
-	const doSubmit = () => {
-		if (!canSubmit) return;
+	const doSubmit = (selection: DockSelection = sel) => {
+		// Voice submits with an explicit selection captured when the final
+		// landed; the button and Enter submit the live state. Both must pass
+		// the same "an answer exists" law — reading `sel` here would judge a
+		// spoken answer by the previous, different selection.
+		const answered =
+			qd.mode === "text"
+				? answerTextRef.current.trim().length > 0
+				: selection.dontKnow ||
+					(selection.otherSelected && other.trim().length > 0) ||
+					selection.selected.size > 0;
+		if (!answered) return;
 		const req: AnswerRequest = {
-			dontKnow: sel.dontKnow,
-			values: [...sel.selected].map((i) => qd.options[i]!.value),
-			other: sel.otherSelected ? other : undefined,
+			dontKnow: selection.dontKnow,
+			values: [...selection.selected].map((i) => qd.options[i]!.value),
+			other: selection.otherSelected ? other : undefined,
 			text: qd.mode === "text" ? answerTextRef.current : undefined,
 			thinking: qd.mode !== "text" ? thinkingTextRef.current.trim() || undefined : undefined,
 			// Always sent on quiz answers (owner: 50 must mean 50, never
@@ -412,14 +458,149 @@ function QuestionDockForm({
 		// Snapshot before optimistic submission unmounts the form. Ref values
 		// include the dictation finals that just landed, unlike stale closures.
 		onSaveDraft?.({
-			selection: { ...sel, selected: new Set(sel.selected) },
+			selection: { ...selection, selected: new Set(selection.selected) },
 			thinking: thinkingTextRef.current,
 			other,
 			text: answerTextRef.current,
 			confidenceIndex: confIdx,
 		});
 		onSubmit(buildAnswer(qd, req, toolName));
+		// After the optimistic submit the dock leaves the screen; the voice
+		// loop (not this component) owns what is said next.
+		onVoiceAnswered?.(qd);
 	};
+
+	/* ── VOICE (hands-free wave, 2026-11-27) ────────────────────────────
+	   A spoken final adds whatever it carries: a pick, a confidence, or
+	   reasoning. Nothing sends until an answer exists; after that the reply
+	   window stays open, and every new final restarts it, so the learner can
+	   pick, then say "seventy", then think out loud — in any order, before
+	   or after the pick. "submit" sends at once, "cancel" or Esc drops it.
+	   The dock owns the parse because the rendered option order lives here;
+	   the loop only carries the transcript. */
+	const voiceTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+	const voiceCounting = useRef(false);
+	const voiceSelRef = useRef<DockSelection | null>(null);
+	const cancelVoiceRef = useRef<() => void>(() => {});
+	const [voiceNote, setVoiceNote] = useState<VoiceNote | null>(null);
+
+	const clearVoiceTimer = () => {
+		if (voiceTimer.current !== null) clearInterval(voiceTimer.current);
+		voiceTimer.current = null;
+		voiceCounting.current = false;
+	};
+
+	const cancelVoiceCountdown = () => {
+		if (!voiceCounting.current) return;
+		clearVoiceTimer();
+		setVoiceNote(null);
+	};
+	cancelVoiceRef.current = cancelVoiceCountdown;
+
+	const startVoiceCountdown = (selection: DockSelection | null, heard: string) => {
+		clearVoiceTimer();
+		voiceCounting.current = true;
+		voiceSelRef.current = selection;
+		if (selection) setSel(selection);
+		const deadline = Date.now() + VOICE_REPLY_WINDOW_MS;
+		const send = () => doSubmit(selection ?? undefined);
+		const tick = () => {
+			const left = deadline - Date.now();
+			if (left <= 0) {
+				clearVoiceTimer();
+				setVoiceNote(null);
+				send();
+				return;
+			}
+			setVoiceNote({ heard, phase: "count", seconds: Math.max(1, Math.ceil(left / 1000)) });
+		};
+		tick();
+		voiceTimer.current = setInterval(tick, 100);
+	};
+
+	/** Spoken reasoning lands in the same field the learner types in. */
+	const appendThinking = (text: string) => {
+		const value = joinDictation(thinkingTextRef.current, text);
+		thinkingTextRef.current = value;
+		setThinking(value);
+	};
+
+	/** The selection a refinement implies, or null when it carries no pick. */
+	const selectionFor = (refine: SpokenRefinement, previous: DockSelection | null): DockSelection | null => {
+		if (refine.dontKnow) return { selected: new Set<number>(), otherSelected: false, dontKnow: true };
+		if (!refine.answer) return null;
+		const selection: DockSelection = {
+			selected: new Set(refine.answer),
+			otherSelected: false,
+			dontKnow: false,
+		};
+		// A multi-select answer builds up: "B" then "D" ticks two boxes,
+		// because the live window already holds the earlier pick.
+		if (qd.mode === "multi-select" && previous && !previous.dontKnow) {
+			for (const index of previous.selected) selection.selected.add(index);
+		}
+		return selection;
+	};
+
+	const acceptSpoken = (heard: string): boolean => {
+		if (!voiceMode || compactionRunning) return false;
+		if (qd.mode === "text") {
+			const value = joinDictation(answerTextRef.current, heard);
+			answerTextRef.current = value;
+			setText(value);
+			startVoiceCountdown(null, heard);
+			return true;
+		}
+		const refine = interpretSpokenFinal(heard, qd.options, qd.mode === "multi-select");
+		if (!refine) return false;
+		if (refine.confidence !== undefined) setConfIdx(nearestConfidenceIndex(refine.confidence));
+		if (refine.thinking) appendThinking(refine.thinking);
+		const selection = selectionFor(
+			refine,
+			voiceCounting.current ? voiceSelRef.current : null,
+		);
+		if (!selection) {
+			// A number or a sentence on its own: the rail and the thinking
+			// field already show it, and a running window keeps running.
+			if (voiceCounting.current) startVoiceCountdown(voiceSelRef.current, heard);
+			return true;
+		}
+		startVoiceCountdown(selection, heard);
+		return true;
+	};
+
+	// "submit": send now instead of waiting out the window.
+	const submitVoiceRef = useRef<() => void>(() => {});
+	submitVoiceRef.current = () => {
+		if (!voiceCounting.current) return;
+		clearVoiceTimer();
+		setVoiceNote(null);
+		doSubmit(voiceSelRef.current ?? undefined);
+	};
+
+	// The loop owns the microphone; the dock owns what a final means while
+	// it is on screen. One slot, released on unmount / voiceMode off.
+	const acceptRef = useRef(acceptSpoken);
+	acceptRef.current = acceptSpoken;
+	useEffect(() => {
+		if (!voiceMode) return;
+		const target = {
+			accept: (text: string) => acceptRef.current(text),
+			cancel: () => cancelVoiceCountdown(),
+			counting: () => voiceCounting.current,
+			submit: () => submitVoiceRef.current(),
+		};
+		setVoiceAnswerTarget(target);
+		return () => {
+			if (voiceAnswerTarget() === target) setVoiceAnswerTarget(null);
+			clearVoiceTimer();
+		};
+		// The countdown helpers read refs only; re-registering on every
+		// render would churn the loop's target slot mid-countdown.
+	}, [voiceMode]);
+
+	// A countdown must never outlive the dock (submitting unmounts it).
+	useEffect(() => () => clearVoiceTimer(), []);
 
 	/* ENTER SUBMITS FROM ANYWHERE (owner round 6, 2026-10-05): the same
 	 * law as the practice dock — dictated answers rarely focus the field.
@@ -428,7 +609,10 @@ function QuestionDockForm({
 
 	// Selecting Other never clears the thinking field — two channels, the
 	// answer and the reasoning behind it, side by side.
-	const selectOther = () => setSel(toggleOther(selectMode, sel));
+	const selectOther = () => {
+		cancelVoiceRef.current();
+		setSel(toggleOther(selectMode, sel));
+	};
 
 	/* ── The keyboard machine (shortcut wave B, owner rounds 2026-09-17) ──
 	   ↑/↓ walk EVERY answerable row in order — options first, then the
@@ -567,12 +751,36 @@ function QuestionDockForm({
 			?.scrollIntoView({ block: "nearest" });
 	}, [kbdIdx]);
 
+	const voiceBanner = voiceError
+		? `Not listening — ${voiceError}.`
+		: voiceNote?.phase === "count"
+			? `Heard “${voiceNote.heard}” — sending in ${voiceNote.seconds}s. Say more to keep it open, or submit to send now.`
+			: qd.mode === "text"
+				? "Listening — say your answer."
+				: qd.mode === "multi-select"
+					? "Listening — say the letters or the options' words."
+					: "Listening — say a letter or the option's words.";
+
 	return (
 		<div ref={rootRef} data-testid="question-dock" data-source-message-id={messageId}>
 			{/* Question area — scrolls internally if very tall; the bottom row stays put.
 			    Capped by the measured column (--dock-max-h; the old fixed 55dvh cut
 			    long questions short — owner round, 2026-10-05). */}
 			<div data-dock-scroll-area="" data-session-find-root="" data-highlightable className="max-h-[var(--dock-max-h,55dvh)] overflow-y-auto px-4 pt-3">
+				{voiceMode && (
+					<div
+						data-testid="voice-dock-banner"
+						className="mb-2 flex items-start gap-2 rounded-md bg-accent/40 px-2.5 py-1.5 text-xs text-muted-foreground"
+					>
+						<span
+							className={cn(
+								"mt-1 size-1.5 shrink-0 rounded-full bg-primary",
+								voiceNote?.phase === "count" && "animate-pulse",
+							)}
+						/>
+						<span>{voiceBanner}</span>
+					</div>
+				)}
 				<div className="mb-1 text-xs font-medium font-ui uppercase tracking-wide text-muted-foreground">
 					{toolName === "probe"
 						? "Probe"
@@ -657,6 +865,7 @@ function QuestionDockForm({
 								onPointerCancel={dragGuard.onPointerCancel}
 								onClick={(event) => {
 									if (!dragGuard.allowClick(event)) return;
+									cancelVoiceRef.current();
 									setSel((prev) => ({ ...prev, selected: new Set(), otherSelected: false, dontKnow: !prev.dontKnow }));
 								}}
 								data-kbdrow={optionCount}
@@ -874,6 +1083,9 @@ function QuestionDockForm({
 						<PathInput
 							value={text}
 							onValueChange={(value) => {
+								// Typing is a deliberate correction of whatever the
+								// microphone thought it heard — never submit over it.
+								cancelVoiceRef.current();
 								answerTextRef.current = value;
 								setText(value);
 							}}

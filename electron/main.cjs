@@ -382,8 +382,22 @@ function createWindow(url) {
 	// and we do not ship that.
 	// "local-fonts": the appearance section's reading-font picker (2026-09-26).
 	const allowedPermissions = new Set(["media", "clipboard-sanitized-write", "local-fonts"]);
+	// Chromium hands the check handler an origin WITH a trailing slash
+	// ("http://127.0.0.1:61234/") while allowedOrigin() has none. Comparing
+	// raw strings denied every permission CHECK — getUserMedia still worked
+	// because the REQUEST handler normalizes `details.requestingUrl`, but
+	// the Permissions API reported "denied" and enumerateDevices() hid every
+	// device label (no device picker possible, 2026-11-27 voice fix).
+	const normalizeOrigin = (value) => {
+		if (!value) return null;
+		try {
+			return new URL(value).origin;
+		} catch {
+			return null;
+		}
+	};
 	const fromOwnOrigin = (origin, permission) =>
-		origin === allowedOrigin() && allowedPermissions.has(permission);
+		normalizeOrigin(origin) === allowedOrigin() && allowedPermissions.has(permission);
 	session.defaultSession.setPermissionRequestHandler((_wc, permission, callback, details) => {
 		const requestOrigin = details.requestingUrl ? new URL(details.requestingUrl).origin : null;
 		callback(fromOwnOrigin(requestOrigin, permission));

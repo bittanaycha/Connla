@@ -44,6 +44,7 @@ import {
 	type ModelSlotName,
 	type RoleModelOverride,
 	type UserSettings,
+	type VoiceSettings,
 } from "./settings.ts";
 
 /** A configured model slot: the tier's concrete model, with its optional
@@ -74,6 +75,8 @@ export type EffectiveAppearance = FactorySettings["appearance"];
 export interface EffectiveSettings {
 	general: Required<GeneralSettings>;
 	dictation: Required<DictationSettings>;
+	/** Hands-free voice mode (2026-11-27): the master switch + the voice. */
+	voice: Required<VoiceSettings>;
 	agent: {
 		models: Record<BackgroundModelRole, EffectiveModelSpec | undefined>;
 		/** Delta map as stored — consumers resolve absent key → enabled. */
@@ -189,6 +192,12 @@ export function resolveSettings(record: UserSettings | null): EffectiveSettings 
 		},
 		dictation: {
 			language: record?.dictation?.language ?? FACTORY_SETTINGS.dictation.language,
+		},
+		voice: {
+			enabled: record?.voice?.enabled ?? FACTORY_SETTINGS.voice.enabled,
+			engine: record?.voice?.engine ?? FACTORY_SETTINGS.voice.engine,
+			language: record?.voice?.language ?? FACTORY_SETTINGS.voice.language,
+			voice: record?.voice?.voice ?? FACTORY_SETTINGS.voice.voice,
 		},
 		agent: {
 			models,

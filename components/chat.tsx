@@ -41,6 +41,7 @@ import {
 	firstSourceTextParts,
 	cliContextWindowOf,
 	messageAnchorId,
+	resolveVoiceEngine,
 	textPartMessageId,
 	kbdEventForAction as kbdEventForChat,
 	type ChatInput,
@@ -52,7 +53,12 @@ import { PlanBlock, PlanPopup, latestTree } from "@/components/plan-block";
 import { PlanMarginalia, planExists } from "@/components/plan-window";
 import { MermaidOverlay, SessionMermaidContext } from "@/components/session-overlay";
 import { AbortTurnDialog, type AbortMode } from "@/components/abort-turn-dialog";
-import { ArrowRightIcon, DumbbellIcon, WaypointsIcon } from "lucide-react";
+import { ArrowRightIcon, DumbbellIcon, Volume2Icon, VolumeXIcon, WaypointsIcon } from "lucide-react";
+import { useVoice } from "@/components/voice/voice-provider";
+import { useVoiceLoop } from "@/components/voice/use-voice-loop";
+import { primeKokoro } from "@/lib/kokoro-tts";
+import { primePlayback } from "@/lib/playback";
+import { setVoiceRevealTarget } from "@/components/voice/voice-target";
 import type { PlanBlockData } from "@/src/core";
 import { QuestionDock } from "@/components/question-dock";
 import { SessionFind } from "@/components/session-find";
@@ -61,7 +67,7 @@ import { PracticeDock } from "@/components/practice-dock";
 import { ThinkingCard, type PracticeThinkingData } from "@/components/practice-cards";
 import { GraphContextCard, type GraphContextData } from "@/components/graph-context-card";
 import { TopBar } from "@/components/top-bar";
-import type { ArtifactPartProps, JobRecord, Phase3, QuestionAnswerData, QuestionFormDraft, TurnUsage, SessionPricing } from "@/src/core";
+import type { ArtifactPartProps, JobRecord, Phase3, QuestionAnswerData, QuestionData, QuestionFormDraft, TurnUsage, SessionPricing } from "@/src/core";
 import type { LhViewMessage } from "@/src/core";
 import { PhaseChip, PhaseDivider } from "@/components/phase-divider";
 import {
@@ -727,6 +733,38 @@ export function Chat({
 		}
 	}, [dictation.active]);
 
+	/* VOICE MODE (hands-free wave, 2026-11-27): one switch owns both halves —
+	 * the teacher reads the turn, and the app listens for next/skip, the
+	 * reveal cue, and spoken answers. The loop lives here because this
+	 * component holds the turn status, the grouped view messages, the
+	 * pending question, and the dictation hook; the dock overlay owns the
+	 * reveal and the dock form owns the answer, both reached through the
+	 * one-slot voice registries. The top-bar button toggles the setting
+	 * itself (local voice wave, 2026-11-27), so it stays reachable between
+	 * lessons instead of dying with the view. */
+	const { voice, updateVoice } = useVoice();
+	const voiceLoop = useVoiceLoop({
+		enabled: voice.enabled,
+		engine: voice.engine,
+		language: voice.language,
+		voice: voice.voice,
+		status,
+		messages,
+		pending,
+		requiresReveal,
+		dictationActive: dictation.active,
+	});
+	// Turning voice on is the gesture that may create the AudioContext and
+	// starts the local model download; both are cheap to repeat and no-ops
+	// once warm.
+	const voiceLocal =
+		resolveVoiceEngine({ engine: voice.engine, language: voice.language }) === "local";
+	useEffect(() => {
+		if (!voice.enabled) return;
+		primePlayback();
+		if (voiceLocal) primeKokoro();
+	}, [voice.enabled, voiceLocal]);
+
 	// Jobs never gate the composer (contracts.ts "THE ASYNC PROTOCOL" §4): job
 	// tools resolve with an ack mid-turn, so the learner can interject while
 	// sub-agents run — a feature, not a race: the wake pipeline queues steers
@@ -1353,6 +1391,32 @@ export function Chat({
 							<div className="min-w-4 flex-1" aria-hidden="true" />
 					</>
 					)}
+					{/* The voice switch is always present (local voice wave,
+					    2026-11-27): one press toggles the whole spoken lesson
+					    and persists it in Settings → Voice. Keeping it on the
+					    bar is what makes "hands-free" reachable mid-lesson
+					    without opening a dialog. */}
+					<Hint label={voice.enabled ? "Turn voice mode off" : "Turn voice mode on"} side="bottom">
+						<button
+							type="button"
+							data-testid="voice-toggle"
+							aria-pressed={voice.enabled}
+							onClick={(event) => {
+								blurAfterPointerClick(event);
+								if (!voice.enabled) primePlayback();
+								void updateVoice({ enabled: !voice.enabled });
+							}}
+							className={`lh-no-drag flex size-7 shrink-0 items-center justify-center rounded-full border transition-colors hover:border-border hover:text-foreground ${
+								voice.enabled ? "border-primary/60 text-primary" : "border-border/80 text-muted-foreground"
+							}`}
+						>
+							{voice.enabled ? (
+								<Volume2Icon className="size-3.5" aria-hidden />
+							) : (
+								<VolumeXIcon className="size-3.5" aria-hidden />
+							)}
+						</button>
+					</Hint>
 					{/* The plan chip (owner, plan-placement round): session-level
 					    structure beside the phase chip — access to the full-DAG popup
 					    at every width; the marginalia is the wide-screen glance view. */}
@@ -1706,6 +1770,10 @@ export function Chat({
 					plan={hasPlan ? <PlanMarginalia messages={messages} /> : undefined}
 					onOpenPlan={() => setPlanOpen(true)}
 					requiresReveal={requiresReveal}
+					voiceMode={voice.enabled}
+					onVoiceReveal={voiceLoop.questionRevealed}
+					onVoiceAnswered={voiceLoop.questionAnswered}
+					voiceMicError={voiceLoop.micError}
 					readingThinking={readingThinkingSeed.value}
 					readingThinkingRevision={readingThinkingSeed.revision}
 					onReadingThinking={applyReadingThinking}
@@ -1955,6 +2023,10 @@ function DockOverlay({
 	dictationCancel,
 	setupCta,
 	queuedSteers,
+	voiceMode = false,
+	onVoiceReveal,
+	onVoiceAnswered,
+	voiceMicError,
 }: {
 	pending: ReturnType<typeof pendingQuestionOf>;
 	initialQuestionDraft?: QuestionFormDraft;
@@ -2009,6 +2081,14 @@ function DockOverlay({
 	/** The persistent setup CTA (BYOK, owner 2026-09-22): the same pill
 	 *  home and /chat/new carry, above the composer while slots are unset. */
 	setupCta?: React.ReactNode;
+	/** Hands-free voice mode is live (Settings switch on, session unmuted). */
+	voiceMode?: boolean;
+	/** A teach check was just revealed: the voice loop reads it now. */
+	onVoiceReveal?: () => void;
+	/** An answer was sent: the voice loop reads the feedback. */
+	onVoiceAnswered?: (question: QuestionData) => void;
+	/** The microphone's failure message (no key, denied permission). */
+	voiceMicError?: string | null;
 }) {
 	const { isAtBottom, scrollToBottom, scrollRef } = useStickToBottomContext();
 	// Render-fresh bottom state (flicker round): the arrival block below reads
@@ -2224,10 +2304,22 @@ function DockOverlay({
 	const expandAndReveal = () => {
 		setRevealed(true); // the teach-check invitation was accepted (W5)
 		setExpanded(true);
+		// The voice loop could not see the gate close; it learns here and
+		// reads the question only now — never while it was hidden.
+		onVoiceReveal?.();
 		void suppressFoldDuringReveal();
 	};
 	const expandAndRevealRef = useRef(expandAndReveal);
 	expandAndRevealRef.current = expandAndReveal;
+
+	// "ready" is spoken, so the loop cannot click the invitation itself:
+	// while the gate is shut and voice is live, one registry slot carries
+	// the reveal. Released the moment the dock opens or voice goes off.
+	useEffect(() => {
+		if (!voiceMode || !revealPending) return;
+		setVoiceRevealTarget({ reveal: () => expandAndRevealRef.current() });
+		return () => setVoiceRevealTarget(null);
+	}, [voiceMode, revealPending]);
 	// ENTER OPENS THE WAITING CHECK (owner, keyboard round 2026-10-06):
 	// while a question waits with the dock CLOSED — behind its reveal
 	// invitation or collapsed by scroll — Enter is never dead. Any live
@@ -2413,6 +2505,9 @@ function DockOverlay({
 									onEscape={dictationCancel}
 									dictationClaim={!revealPending}
 									compactionRunning={compactionRunning}
+									voiceMode={voiceMode && !revealPending && expanded}
+									onVoiceAnswered={onVoiceAnswered}
+									voiceError={voiceMicError}
 								/>
 							) : practice ? (
 								<PracticeDock

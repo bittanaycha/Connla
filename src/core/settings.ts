@@ -36,6 +36,8 @@ import type { ModelRole } from "../../config.ts";
 import type { ChatSettings } from "./contracts/chat.ts";
 import { isSearchEngineId, type SearchEngineId } from "./search.ts";
 import { isDictationLanguage, type DictationLanguage } from "./dictation.ts";
+import { isPronounceLanguage, type PronounceLanguage } from "./pronounce.ts";
+import { isKokoroVoice, isVoiceEngine, type VoiceEngine } from "./voice-catalog.ts";
 import { parseFileAccessSettings, type FileAccessSettings } from "./file-access.ts";
 
 /** The schema version this code understands. Bump ONLY for breaking shape
@@ -342,6 +344,24 @@ export interface DictationSettings {
 	language?: DictationLanguage;
 }
 
+/** Voice mode (hands-free wave, 2026-11-27): one switch for the spoken
+ *  lesson — the teacher reads every turn aloud AND the app listens for
+ *  "next", reveal cues, and spoken answers. One switch, not two: the
+ *  listening half needs the read-aloud half to know when it is safe to
+ *  listen. The voice is a catalog choice (src/core/voice-catalog.ts):
+ *  the local Kokoro engine where it covers the language, the cloud chain
+ *  (Azure → Edge → OS) everywhere else. */
+export interface VoiceSettings {
+	/** Master switch. Absent/invalid resolves to the factory default (off). */
+	enabled?: boolean;
+	/** auto = local where Kokoro speaks the language, cloud otherwise. */
+	engine?: VoiceEngine;
+	/** The teacher's language bucket; also the cloud chain's language. */
+	language?: PronounceLanguage;
+	/** The Kokoro voice id when the local engine serves the language. */
+	voice?: string;
+}
+
 /** Agent settings — everything about the non-conversation machinery. */
 export interface AgentSettings {
 	/** Background-role model/thinking overrides (absent role = config pin). */
@@ -474,6 +494,8 @@ export interface UserSettings {
 	version: number;
 	general?: GeneralSettings;
 	dictation?: DictationSettings;
+	/** Hands-free voice mode (read-aloud + spoken control). */
+	voice?: VoiceSettings;
 	/** Explicit app-wide opt-in; absent/invalid is off, including older records. */
 	claudeCode?: { enabled?: boolean };
 	agent?: AgentSettings;
@@ -496,6 +518,7 @@ export interface FactorySettings {
 	version: number;
 	general: Required<GeneralSettings>;
 	dictation: Required<DictationSettings>;
+	voice: Required<VoiceSettings>;
 	appearance: {
 		mode: "dark" | "light";
 		background: string | null;
@@ -516,6 +539,7 @@ export const FACTORY_SETTINGS: FactorySettings = {
 	version: CURRENT_SETTINGS_VERSION,
 	general: { autoUpdate: true },
 	dictation: { language: "en" },
+	voice: { enabled: false, engine: "auto", language: "en", voice: "bf_emma" },
 	appearance: {
 		/* Light is the factory face: the app is paper first, and dark is the
 		   alternate the main-UI toggle switches to. */
@@ -828,6 +852,23 @@ export function sanitizeUserSettings(raw: unknown): UserSettings | null {
 			isDictationLanguage((raw as Record<string, unknown>).language)
 			? { language: (raw as DictationSettings).language }
 			: {};
+	}
+	if (r.voice !== undefined) {
+		const raw = r.voice;
+		if (raw !== null && typeof raw === "object" && !Array.isArray(raw)) {
+			const voice: VoiceSettings = {};
+			const enabled = boolOrDrop((raw as Record<string, unknown>).enabled);
+			if (enabled !== undefined) voice.enabled = enabled;
+			const language = (raw as Record<string, unknown>).language;
+			if (typeof language === "string" && isPronounceLanguage(language)) voice.language = language;
+			const engine = (raw as Record<string, unknown>).engine;
+			if (isVoiceEngine(engine)) voice.engine = engine;
+			const voiceId = (raw as Record<string, unknown>).voice;
+			if (isKokoroVoice(voiceId)) voice.voice = voiceId;
+			out.voice = voice;
+		} else {
+			out.voice = {};
+		}
 	}
 	if (r.claudeCode !== undefined) {
 		const raw = r.claudeCode;

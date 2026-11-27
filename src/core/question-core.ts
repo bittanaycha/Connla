@@ -500,6 +500,17 @@ export interface AnswerRequest {
 export const CONFIDENCE_STOPS: readonly number[] = [0, 30, 50, 70, 90, 100];
 export const DEFAULT_CONFIDENCE_INDEX = 2;
 
+/** The rail position nearest a spoken percentage. A tie goes to the lower
+ *  stop: "sixty" is closer to 50 and 70 alike, and under-claiming is the
+ *  safer read of a guess. */
+export function nearestConfidenceIndex(percent: number): number {
+	let best = 0;
+	for (let i = 1; i < CONFIDENCE_STOPS.length; i++) {
+		if (Math.abs(CONFIDENCE_STOPS[i]! - percent) < Math.abs(CONFIDENCE_STOPS[best]! - percent)) best = i;
+	}
+	return best;
+}
+
 // ─── dock selection (the client state machine, pure for tests) ─────────────
 
 /** The question dock's selection state (0-based indices in display order). */

@@ -38,8 +38,10 @@ import {
 	type CompactionSettings,
 	type GraphSettings,
 	type UserSettings,
+	type VoiceSettings,
 } from "@/src/core";
 import { useAppearance } from "./appearance.tsx";
+import { useVoice } from "@/components/voice/voice-provider";
 import { SettingsSection } from "./controls.tsx";
 import { UpdateSettings } from "./update-settings.tsx";
 import { AgentSection } from "./agent-section.tsx";
@@ -50,6 +52,7 @@ import { KeysSection } from "./keys-section.tsx";
 import { Hint } from "@/components/ui/hint";
 import { AppearanceSection, GraphSection } from "./appearance-section.tsx";
 import { KeyboardSection } from "./keyboard-section.tsx";
+import { VoiceSection } from "./voice-section.tsx";
 import { ChatGPTUIProvider } from "./chatgpt-connection.tsx";
 import { NativeSubscriptionUIProvider } from "./subscription-connections.tsx";
 
@@ -61,6 +64,7 @@ const SECTIONS = [
 	{ id: "agent", label: "Agent" },
 	{ id: "appearance", label: "Appearance" },
 	{ id: "graph", label: "Graph" },
+	{ id: "voice", label: "Voice" },
 	{ id: "keyboard", label: "Keyboard", hint: "Stored on this device" },
 	{ id: "general", label: "General" },
 ] as const;
@@ -143,6 +147,7 @@ export function SettingsDialogBody({
 	initialRow?: string | null;
 }) {
 	const { onAppearanceChange } = useAppearance();
+	const { onVoiceChange } = useVoice();
 	const [record, setRecord] = useState<UserSettings | null | undefined>(
 		undefined,
 	);
@@ -228,7 +233,7 @@ export function SettingsDialogBody({
 	 *  schema mistake caught by the validation surface). */
 	const write = useCallback(
 		async (
-			section: "general" | "agent" | "models" | "appearance" | "graph" | "compaction",
+			section: "general" | "agent" | "models" | "appearance" | "graph" | "compaction" | "voice",
 			body: object,
 		) => {
 			setError(null);
@@ -259,8 +264,9 @@ export function SettingsDialogBody({
 			notifySettingsSaved(section);
 			if (section === "appearance")
 				onAppearanceChange(body as AppearanceSettings);
+			if (section === "voice") onVoiceChange(body as VoiceSettings);
 		},
-		[onAppearanceChange],
+		[onAppearanceChange, onVoiceChange],
 	);
 
 	return (
@@ -420,6 +426,20 @@ export function SettingsDialogBody({
 										graph={record.graph}
 										onSectionChange={(next: GraphSettings) =>
 											void write("graph", next)
+										}
+									/>
+								</SettingsSection>
+							)}
+							{active === "voice" && (
+								<SettingsSection
+									title="Voice"
+									hint="The teacher reads each turn aloud and the app listens for spoken answers. The listening half needs a Deepgram key under Providers."
+									testid="section-voice"
+								>
+									<VoiceSection
+										voice={record.voice}
+										onSectionChange={(next: VoiceSettings) =>
+											void write("voice", next)
 										}
 									/>
 								</SettingsSection>
