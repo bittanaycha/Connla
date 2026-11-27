@@ -179,13 +179,16 @@
    back to the serif and the bundled mono. */
 @font-face {
 	font-family: "lh-nothing";
-	src: local("Nothing Font (5x7)"), local("NothingFont5x7"), local("Nothing Font");
+	src: local("NothingFont5x7"), local("Nothing Font (5x7)"), local("Nothing Font");
 	font-display: swap;
 }
 
 @font-face {
 	font-family: "lh-enchant";
-	src: local("Enchant");
+	/* Chromium's local() matches the full or PostScript name, not the family:
+	   local("Enchant") never resolved, so every title fell back to Iowan.
+	   The family name stays last for engines that do match it. */
+	src: local("Enchant Regular"), local("Enchant-Regular"), local("Enchant");
 	font-display: swap;
 }
 
@@ -398,6 +401,16 @@ figure[data-testid="image-card"] img {
    under .lh-prose and stay untouched. */
 .lh-prose :where(h1, h2, h3, h4, h5, h6) {
 	font-weight: var(--lh-heading-weight, 900);
+}
+
+/* Enchant carries the lesson's own section headings, not just chrome
+   titles: a display face that only appears on "Settings" is furniture.
+   h3 and below stay in the reading face — Enchant below ~20px turns
+   blobby. */
+.lh-prose :where(h1, h2) {
+	font-family: var(--font-title);
+	font-weight: 400;
+	letter-spacing: -0.012em;
 }
 
 /* lh-input (owner, typography round 2): lh-prose's 1.5 READING leading
