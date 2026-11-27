@@ -302,10 +302,10 @@ describe("tool toggles (core/pending.ts + factories)", () => {
 			spawn: () => {},
 		};
 		const full = Object.keys(createTeacherTools(ctx)).sort();
-		assert.deepEqual(full, ["add_reading", "ask_user_question", "demo", "find", "grep", "ls", "map", "pdf", "plan_init", "quiz", "read", "research", "show_image", "visual"]);
+		assert.deepEqual(full, ["add_reading", "ask_user_question", "demo", "find", "grep", "ls", "map", "pdf", "plan_init", "quiz", "read", "research", "show_image", "visual", "wikipedia"]);
 
 		const noResearch = Object.keys(createTeacherTools(ctx, { research: false })).sort();
-		assert.deepEqual(noResearch, ["add_reading", "ask_user_question", "demo", "find", "grep", "ls", "map", "pdf", "plan_init", "quiz", "read", "show_image", "visual"]);
+		assert.deepEqual(noResearch, ["add_reading", "ask_user_question", "demo", "find", "grep", "ls", "map", "pdf", "plan_init", "quiz", "read", "show_image", "visual", "wikipedia"]);
 
 		// absent = enabled: an empty record and undefined behave identically
 		assert.deepEqual(
@@ -316,7 +316,7 @@ describe("tool toggles (core/pending.ts + factories)", () => {
 
 		// The mechanic switch (owner 2026-09-27): free-recall swaps the teach
 		// quiz for the teach explain — one quizzing tool, whichever is armed.
-		const freeFull = ["add_reading", "ask_user_question", "demo", "explain", "find", "grep", "ls", "map", "pdf", "plan_init", "read", "research", "show_image", "visual"];
+		const freeFull = ["add_reading", "ask_user_question", "demo", "explain", "find", "grep", "ls", "map", "pdf", "plan_init", "read", "research", "show_image", "visual", "wikipedia"];
 		assert.deepEqual(Object.keys(createTeacherTools(ctx, { explain: true })).sort(), freeFull);
 		assert.deepEqual(
 			Object.keys(createTeacherTools(ctx, { explain: true, research: false })).sort(),

@@ -288,7 +288,13 @@ test("fresh process restores a pending delivery on registration without a jobs p
 	`;
 	const child = spawnSync(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
 		cwd: process.cwd(), encoding: "utf8", timeout: 15000,
-		env: { PATH: process.env.PATH, HOME: path.join(directory, "home"), NODE_ENV: "test", LH_DATA_DIR: process.env.LH_DATA_DIR, LH_AUTH_FILE: process.env.LH_AUTH_FILE },
+		env: {
+			PATH: process.env.PATH, HOME: path.join(directory, "home"), NODE_ENV: "test",
+			// When the suite itself runs under Electron's Node (the desktop harness),
+			// execPath is the app binary; this makes the child a plain Node process.
+			ELECTRON_RUN_AS_NODE: "1",
+			LH_DATA_DIR: process.env.LH_DATA_DIR, LH_AUTH_FILE: process.env.LH_AUTH_FILE,
+		},
 	});
 	assert.equal(child.status, 0, child.stderr);
 	assert.deepEqual(JSON.parse(child.stdout.trim()), [steer.id]);

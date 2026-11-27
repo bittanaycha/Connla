@@ -215,7 +215,10 @@ export function AppearanceProvider({
 		} catch {
 			/* private mode / storage denied — the class above still applies */
 		}
-	}, [mode]);
+		// Native chrome follows the applied palette (title bar, window
+		// background, overlay). The bridge is absent in the browser build.
+		window.lh?.setAppearance?.({ mode, background: resolveAppearance(delta).background ?? (mode === "dark" ? "#18140d" : "#faf6ea") });
+	}, [mode, delta]);
 
 	const onAppearanceChange = useCallback((next: AppearanceSettings | undefined) => {
 		setDelta(next);

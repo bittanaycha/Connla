@@ -1,17 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { QuestionPreview } from "@/components/question-preview";
 import { ArrowDownIcon, ChevronRightIcon, PlayIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { finishDictation, isDictationActive, joinDictation, useDictationTarget } from "@/components/dictation";
 import { useDragGuard } from "@/components/click-guard";
 import { useEnterSubmits } from "@/components/enter-submits";
+import { useOptionalInteractionLayers } from "@/components/interaction-layers";
+import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { PathInput, pathInputClassName } from "@/components/path-input";
 import { MalformedQuestion } from "@/components/malformed-question";
 import { ToolContentResponse } from "@/components/ai-elements/message";
 import type { PrepareBuiltinSubmission } from "@/components/plugin-submission-adapters";
 import { cn } from "@/lib/utils";
+import type { ViewReaderRef, NativeQuestionViewState } from "./session-view-readers";
 import {
 	buildAnswer,
 	repairMathForDisplay,
@@ -214,7 +217,7 @@ export interface QuestionDockProps {
 	onPrepareSubmission?: PrepareBuiltinSubmission;
 	hasPendingInput?: boolean | ((question: QuestionData) => boolean);
 	preparing?: boolean;
-	viewReader?: unknown;
+	viewReader?: ViewReaderRef<NativeQuestionViewState>;
 	workingRef?: unknown;
 	layoutRequest?: unknown;
 	onLayout?: unknown;
@@ -241,6 +244,7 @@ export function QuestionDock({
 	hasPendingInput,
 	preparing = false,
 	onPrepareSubmission,
+	viewReader,
 }: QuestionDockProps) {
 	// The probe-phase names (owner, 2026-10-09) canonicalize onto their
 	// teach twins for every dock concern — parse dispatch, labels, kinds:
@@ -300,6 +304,7 @@ export function QuestionDock({
 					hasPendingInput={hasPendingInput}
 					preparing={preparing}
 					onPrepareSubmission={onPrepareSubmission}
+					viewReader={viewReader}
 				/>
 			</div>
 		</>
@@ -308,7 +313,10 @@ export function QuestionDock({
 
 /** A plain-text teaser of a question for the collapsed bar: unwrap math, flatten common LaTeX. */
 function teaserText(q: string): string {
-	return repairMathForDisplay(q)
+	// One line only: a blank line ends the preview, so a code fence or a
+	// second paragraph never leaks its raw text into the collapsed strip.
+	const firstBlock = q.split(/\n\s*\n/)[0] ?? q;
+	return repairMathForDisplay(firstBlock)
 		.replace(/\\\(([\s\S]*?)\\\)/g, "$1") // \(...\) inline math
 		.replace(/\\\[([\s\S]*?)\\\]/g, "$1") // \[...\] display math
 		.replace(/\$\$?([^$]*)\$\$?/g, "$1") // standard $...$/$$...$$ math
@@ -378,7 +386,9 @@ export function QuestionDockBar({
 							toolLabel ??
 							(toolName === "quiz" ? "Check" : toolName === "explain" ? "Explain" : "Question")}
 			</span>
-			<span className="min-w-0 flex-1 truncate text-muted-foreground">{teaserText(question)}</span>
+			<span className="min-w-0 flex-1 truncate text-muted-foreground">
+				<QuestionPreview>{question}</QuestionPreview>
+			</span>
 			<span className="flex shrink-0 items-center gap-1 text-xs font-medium">
 				Answer <ArrowDownIcon className="size-3.5" />
 			</span>
@@ -406,6 +416,7 @@ function QuestionDockForm({
 	hasPendingInput,
 	preparing = false,
 	onPrepareSubmission,
+	viewReader,
 }: Omit<QuestionDockProps, "expanded" | "onExpand" | "reveal">) {
 	const kind = toolQuestionKind(toolName);
 	// Option rows are buttons AND prose: a drag that selects their words
@@ -483,6 +494,37 @@ function QuestionDockForm({
 	// deliberate (the same number, the same meaning). The dock unmounts
 	// between questions, so each question starts fresh at 50.
 	const [confIdx, setConfIdx] = useState<number>(initialDraft?.confidenceIndex ?? DEFAULT_CONFIDENCE_INDEX);
+	/* The plugin/action surface reads the LIVE draft: register a reader while
+	   mounted and signal on every draft change, so a top-bar action's disabled
+	   state follows the field without re-rendering Chat. */
+	const currentQuestionRef = useRef(qd);
+	currentQuestionRef.current = qd;
+	const mountedRef = useRef(true);
+	useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; }; }, []);
+	const formValuesRef = useRef({ sel, other, confIdx });
+	formValuesRef.current = { sel, other, confIdx };
+	useLayoutEffect(() => {
+		if (!viewReader) return;
+		const read = (): NativeQuestionViewState => {
+			const { sel: liveSel, other: liveOther, confIdx: liveConf } = formValuesRef.current;
+			return {
+				question: qd,
+				draft: {
+					dontKnow: liveSel.dontKnow,
+					values: [...liveSel.selected].flatMap((index) => (qd.options[index] ? [qd.options[index]!.value] : [])),
+					otherSelected: liveSel.otherSelected,
+					other: liveOther,
+					text: answerTextRef.current,
+					thinking: thinkingTextRef.current,
+					...(kind === "quiz" ? { confidence: CONFIDENCE_STOPS[liveConf] } : {}),
+				},
+			};
+		};
+		viewReader.current = read;
+		return () => { if (viewReader.current === read) viewReader.current = null; };
+	}, [viewReader, qd, kind]);
+	const viewPresentationKey = JSON.stringify({ ...qd, questionType: qd.questionType });
+	useLayoutEffect(() => { viewReader?.changed?.(); }, [viewReader, sel, other, text, thinking, confIdx, viewPresentationKey]);
 	const selectMode: SelectMode = qd.mode === "multi-select" ? "multi-select" : "single-select";
 
 	// The PRIMARY dictation input (owner, STT round 1): while a question
@@ -807,9 +849,13 @@ function QuestionDockForm({
 		el.focus();
 	};
 
+	const layers = useOptionalInteractionLayers();
 	useEffect(() => {
 		if (!active || rowCount === 0) return;
 		const onKeyDown = (e: KeyboardEvent) => {
+			// A foreground layer (modal, view, popup) covers this dock: its keys
+			// are not ours, and Tab must not reach back into covered rows.
+			if (!isInteractionScopeEligible(rootRef.current, layers)) return;
 			const t = e.target as HTMLElement | null;
 			// A TYPING field is where keys mean text (owner round 4): the
 			// thinking/answer fields, search boxes, renames — never a range

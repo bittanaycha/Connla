@@ -58,15 +58,15 @@ describe("punctuation glue", () => {
 		const { glued, root } = groups("see [`foo()`](https://example.com/x), then");
 		assert.equal(glued.length, 1);
 		const group = root.querySelector(".lh-nobreak")!;
-		// (Streamdown renders links as its link-safety button.)
-		const link = group.querySelector('[data-streamdown="link"]')!;
+		// Connla renders links as real anchors so the Wikipedia card can attach.
+		const link = group.querySelector("a")!;
 		assert.ok(link, "the link itself is inside the group");
 		assert.equal(link.textContent, "foo()", "the link's text is exactly its code");
 		assert.ok(group.textContent!.endsWith(","), "the comma rides beside the link, outside it");
 		// A link with more than the span is not a unit: nothing is pulled in.
 		const mixed = groups("see [the `foo()` call](https://example.com/x), then").root;
-		assert.equal(mixed.querySelector('[data-streamdown="link"]')!.textContent, "the foo() call");
-		assert.equal(mixed.querySelector('.lh-nobreak [data-streamdown="link"]'), null);
+		assert.equal(mixed.querySelector("a")!.textContent, "the foo() call");
+		assert.equal(mixed.querySelector(".lh-nobreak a"), null);
 	});
 
 	it("CJK punctuation glues like Latin", () => {
