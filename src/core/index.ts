@@ -90,8 +90,6 @@ export * from "./fuzzy.ts";
 // view. Browser-safe — the Wave-4 panel imports these directly.
 export * from "./settings.ts";
 export * from "./file-access.ts";
-// presets and the theme → CSS-token adapter — pure, shared by the layout,
-// the provider, Settings and the themes API.
 export * from "./dictation.ts";
 // graph-deletion.ts (wave 6): the whole module is PURE but storage-port
 // driven — the deletion RUNS server-side only. The shell needs exactly one
