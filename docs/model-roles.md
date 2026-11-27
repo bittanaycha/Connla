@@ -46,4 +46,4 @@ Set **high** thinking for the strong slot and **low** for the others. The teache
 
 - The teaching prompt fragments are per-agent and editable in Settings → Agent → Prompts. The owner's lessons improved most when the question principles and prediction requirements were tightened, not when the model changed.
 - The practice allowlist is deliberately small: a practice turn that can browse the web stops being practice.
-- `maxTurns` on the researcher (24) and demo builder is a cost ceiling, not a quality dial.
+- The demo builder keeps a 24-call ceiling. After the 0.7.0 merge the researcher runs until it writes a brief, so research cost tracks how many facets it decides to chase; keep its slot on the cheap model.
