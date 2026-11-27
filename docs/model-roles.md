@@ -25,7 +25,7 @@ If you want one provider for everything, DeepSeek V4.1 Flash in all three slots 
 
 ### Alternatives worth trying
 
-- **Teacher, cheaper output: Claude Haiku 5.5** (0.10 / 0.50 / 0.010). Input and output are cheaper than DeepSeek; cache reads are 1.7× more. On output-heavy lessons with short transcripts it wins; on a 230-message Welsh lesson with 7.4M cached tokens it loses. It is also the better prose stylist of the two.
+- **Teacher, cheaper output: Claude Haiku 5.5** (0.10 / 0.50 / 0.010). Input and output are cheaper than DeepSeek; cache reads are 1.7× more. On output-heavy lessons with short transcripts it wins; on a 230-message Welsh lesson with 7.4M cached tokens it loses.
 - **Teacher, more capable: Xiaomi MiMo V2.6 Pro** (0.43 / 0.87 / 0.004). A larger writer at a modest premium. Use it when lessons feel thin rather than when they are wrong.
 - **Research: Gemini 2.5 Flash-Lite** (0.10 / 0.40 / 0.010). A 1M context and good extraction from long pages; the researcher reads more than it writes. Its cache reads are more expensive, so it suits one-shot jobs better than the teacher slot.
 - **Vision: Gemini 2.5 Flash-Lite** or **Claude Haiku 5.5**. Gemini reads diagrams and PDF pages well; Haiku is the better describer when the visual maker needs a precise critique of its own render.
@@ -34,7 +34,7 @@ Avoid using a *thinking-maximal* model in the cheap slot. The background jobs ar
 
 ## What the real logs say
 
-From the owner's first eleven lessons (all DeepSeek V4.1 Flash): **$1.50 total**, median lesson about five cents, the longest (230 messages, Welsh grammar) **$0.607** — 8.53M tokens, of which 7.45M were cache reads. The largest single line was the cached transcript, which is exactly why cache-read price is the first column above.
+From the owner's first eleven lessons (all DeepSeek V4.1 Flash): **$1.50 total**, median lesson $0.085, the longest (230 messages, Welsh grammar) **$0.607** — 8.53M tokens, of which 7.45M were cache reads. The largest single line was the cached transcript, which is exactly why cache-read price is the first column above.
 
 Background jobs: 38 research runs, 7 of them ending in `error` (18%). The errors were provider timeouts and one malformed brief, not model-capability failures. If your provider is flaky, retries cost more than the model difference; prefer a reliable endpoint over a marginally cheaper one. Research totals were 2.23M input, 15.87M cache reads, and 466k output — roughly $1.33 at DeepSeek prices, so research is not free relative to teaching, but it is bounded.
 
