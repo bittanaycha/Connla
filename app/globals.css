@@ -319,11 +319,22 @@ figure[data-testid="image-card"] img {
 	filter: grayscale(1) contrast(1.35) brightness(1.02);
 }
 
+/* On dark paper a white plate glares; drop it to a mounted print instead of
+   inverting (an inverted photograph is a negative, not a plate). */
+.dark .lh-prose :where(img),
+.dark figure[data-testid="image-card"] img {
+	filter: grayscale(1) contrast(1.2) brightness(0.66);
+}
+
 .dark body::after {
 	/* The night stock takes less grain and takes it warm: screen blending a
-	   neutral noise lifts the blue channel first and the paper reads grey. */
-	opacity: 0.28;
+	   neutral noise lifts the blue channel first and the paper reads grey.
+	   The dot screen flips to a light ink so it survives the dark paper. */
+	opacity: 0.34;
 	mix-blend-mode: soft-light;
+	background-image:
+		radial-gradient(circle at center, rgb(242 236 220 / 0.5) 0.45px, transparent 0.62px),
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.055'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23grain)'/%3E%3C/svg%3E");
 }
 
 ::selection {
