@@ -596,7 +596,7 @@ function QuestionDockForm({
 		if (onPrepareSubmission) {
 			onPrepareSubmission({
 				question: qd,
-				isCurrent: () => mounted.current && currentQuestion.current === qd,
+				isCurrent: () => mounted.current && currentQuestion.current.id === qd.id,
 				capture: captureRequest,
 			});
 			return;
