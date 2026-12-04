@@ -27,9 +27,8 @@ describe("createCiteAction", () => {
 		assert.equal((opened[0] as { fresh: { start: number } }).fresh.start, 3);
 	});
 
-	it("is hidden without a mounted composer and disabled over the length limit", () => {
+	it("does nothing without a mounted composer and is disabled over the length limit", () => {
 		const action = createCiteAction({ chatId: "c1", composer: () => null, openEditor: () => {} });
-		assert.equal(action.visible(capture("x")), false);
 		assert.equal(action.onSelect(capture("x")), false);
 		assert.equal(action.disabledLabel!(capture("x".repeat(8_001))), "Shorten selection");
 		assert.equal(action.disabledLabel!(capture("x")), null);

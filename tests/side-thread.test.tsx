@@ -72,6 +72,5 @@ describe("side entry points", () => {
 	it("has one quiet selection Ask action, independent of whether a companion is already open", () => {
 		const actions = createSideQuestionActions({ open() {} });
 		assert.deepEqual(actions.map((action) => action.label), ["Ask"]);
-		assert.equal(actions[0]!.visible({ messageId: "lesson", range: render().createRange(), selector: { text: "Words", start: 0, end: 5, prefix: "", suffix: "" } }), true);
 	});
 });

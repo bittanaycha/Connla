@@ -4,7 +4,9 @@
  * The on-highlight action popup (library wave): a single floating card for
  * Listen (Edge), Add to glossary, Save highlight, Wikipedia, Google, Translate,
  * and Create card — inline panels for a target language, a translation, an
- * explanation, deck choice, and direct-or-queued delivery to Anki.
+ * explanation, deck choice, and direct-or-queued delivery to Anki. On a
+ * transcript passage it also offers Cite and Ask, run by the chat over the
+ * selection-request events.
  *
  * Mounted once in AppShell. It only appears for a non-collapsed selection
  * that starts and ends inside `[data-highlightable]` prose, so sidebar
@@ -24,21 +26,27 @@ import {
 	LanguagesIcon,
 	LayersIcon,
 	Loader2Icon,
+	MessageCircleQuestion,
 	PlusIcon,
 	RefreshCwIcon,
+	Quote,
 	SearchIcon,
 	Volume2Icon,
 	XIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { captureSelection, type CapturedSelection } from "./selection-text";
+import { requestSelectionAction, SELECTION_ASK_REQUEST, SELECTION_CITE_REQUEST } from "./selection-request";
 import { fetchEdgeAudio, releaseEdgeAudio, type EdgeAudioHandle } from "@/lib/edge-audio";
 import {
+	CITATION_MAX_TEXT_LENGTH,
 	isPronounceLanguage,
 	MAX_GLOSSARY_CHARS,
 	MAX_HIGHLIGHT_CHARS,
 	MAX_TRANSLATE_CHARS,
 	PRONOUNCE_LANGUAGES,
 	PRONOUNCE_LANGUAGE_NAMES,
+	SIDE_QUOTE_MAX_CHARS,
 	type GeneratedTranslation,
 	type PronounceLanguage,
 } from "@/src/core";
@@ -49,6 +57,9 @@ interface SelectionInfo {
 	messageId: string | null;
 	/** The passage's text, capped — the model's disambiguation context. */
 	context: string;
+	/** The live selection and its text selector, for Cite and Ask. Null
+	 *  outside the transcript (no source message to anchor to). */
+	capture: CapturedSelection | null;
 	x: number;
 	y: number;
 }
@@ -201,6 +212,10 @@ export function SelectionActions() {
 				sourceEl?.getAttribute("data-source-message-id") ??
 				sourceEl?.getAttribute("data-message-id") ??
 				null;
+			// Cite/Ask need the range and its text selector, captured against the
+			// same transcript root the citation resolver reads.
+			const transcriptRoot = start.closest("[data-transcript-root]");
+			const selectionCapture = transcriptRoot ? captureSelection(transcriptRoot, sel) : null;
 			const rect = range.getBoundingClientRect();
 			const nextLanguage = chooseLanguage(text, start, end);
 			abortRef.current?.abort();
@@ -224,6 +239,7 @@ export function SelectionActions() {
 				language: nextLanguage,
 				messageId,
 				context,
+				capture: selectionCapture,
 				x: rect.left + rect.width / 2,
 				y: rect.bottom,
 			});
@@ -306,6 +322,23 @@ export function SelectionActions() {
 	const highlightDisabled = busy !== null || selection.text.length > MAX_HIGHLIGHT_CHARS;
 	const translateDisabled = busy !== null || selection.text.length > MAX_TRANSLATE_CHARS;
 	const hasSource = Boolean(chatId && selection.messageId);
+
+	// Cite and Ask run in the chat, which owns the composer and the side thread.
+	const selectionCapture = selection.capture;
+	const askBlocked = selectionCapture ? selectionCapture.selector.text.length > SIDE_QUOTE_MAX_CHARS : true;
+	const citeBlocked = selectionCapture ? selectionCapture.selector.text.length > CITATION_MAX_TEXT_LENGTH : true;
+	const finishSelection = () => {
+		window.getSelection()?.removeAllRanges();
+		close();
+	};
+	const askAboutSelection = () => {
+		if (!selectionCapture || askBlocked) return;
+		if (requestSelectionAction(SELECTION_ASK_REQUEST, selectionCapture)) finishSelection();
+	};
+	const citeSelection = () => {
+		if (!selectionCapture || citeBlocked) return;
+		if (requestSelectionAction(SELECTION_CITE_REQUEST, selectionCapture)) finishSelection();
+	};
 
 	const setChosenLanguage = (value: string) => {
 		if (!isPronounceLanguage(value)) return;
@@ -731,6 +764,25 @@ export function SelectionActions() {
 					<XIcon className="size-3.5" />
 				</button>
 			</div>
+
+			{selectionCapture ? (
+				<div className="grid grid-cols-2 gap-1">
+					<ActionButton
+						icon={<MessageCircleQuestion className="size-3.5" />}
+						label={askBlocked ? "Shorten selection" : "Ask"}
+						disabled={askBlocked}
+						title={askBlocked ? `Select up to ${SIDE_QUOTE_MAX_CHARS} characters for a side question` : "Ask a side question about this selection"}
+						onClick={askAboutSelection}
+					/>
+					<ActionButton
+						icon={<Quote className="size-3.5" />}
+						label={citeBlocked ? "Shorten selection" : "Cite"}
+						disabled={citeBlocked}
+						title={citeBlocked ? `Select up to ${CITATION_MAX_TEXT_LENGTH} characters to cite` : "Quote this selection in your input"}
+						onClick={citeSelection}
+					/>
+				</div>
+			) : null}
 
 			<div className="flex items-center gap-1">
 				<label className="inline-flex min-w-0 flex-1 items-center gap-1 rounded-sm border border-border/70 px-1.5 py-1">
